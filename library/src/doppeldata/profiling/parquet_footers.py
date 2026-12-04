@@ -84,7 +84,9 @@ def parsed(source: str | pa.BufferReader, path: str) -> pq.FileMetaData:
 
 def footer_of(metadata: pq.FileMetaData) -> ParquetFooter:
     groups = [metadata.row_group(index) for index in range(metadata.num_row_groups)]
-    chunks = [group.column(index) for group in groups for index in range(group.num_columns)]
+    chunks = []
+    for group in groups:
+        chunks += [group.column(index) for index in range(group.num_columns)]
     paths = [metadata.schema.column(index).path for index in range(len(metadata.schema))]
     codecs = collections.Counter(chunk.compression for chunk in chunks)
     dictionary = [path for index, path in enumerate(paths) if groups and all(group.column(index).has_dictionary_page for group in groups)]

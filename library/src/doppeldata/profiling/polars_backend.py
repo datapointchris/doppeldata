@@ -4,6 +4,7 @@ import contextlib
 import dataclasses as dc
 import functools
 import importlib
+import itertools
 import json
 import math
 import os
@@ -299,7 +300,7 @@ def in_column_batches(method: ColumnPass) -> ColumnPass:
         if not items:
             return []
         batches = column_batches(items, lambda item: item[:2], rows_of(table))
-        return [answer for batch in batches for answer in method(backend, table, batch, *rest)]
+        return list(itertools.chain.from_iterable(method(backend, table, batch, *rest) for batch in batches))
 
     return cast(ColumnPass, batched)
 
@@ -375,7 +376,8 @@ def batch_answers(table: pl.LazyFrame, requests: list[Request], column: Callable
 
 def ancestor_partition_keys(source: Source) -> list[str]:
     """Hive keys Polars reads from `key=value` directories above the root that was named, which the table does not hold."""
-    every = {part.split('=', 1)[0] for file in source.files for part in PurePosixPath(file.path).parent.parts if '=' in part}
+    parts = itertools.chain.from_iterable(PurePosixPath(file.path).parent.parts for file in source.files)
+    every = {part.split('=', 1)[0] for part in parts if '=' in part}
     return sorted(every - set(source.partition_keys))
 
 
@@ -528,7 +530,7 @@ class PolarsBackend:
     def rank_correlations(self, table: pl.LazyFrame, pairs: list[tuple[str, str]]) -> list[tuple[float | None, int]]:
         if not pairs:
             return []
-        names = list(dict.fromkeys(name for pair in pairs for name in pair))
+        names = list(dict.fromkeys(itertools.chain.from_iterable(pairs)))
         ranked = table.select(self.average_ranks(table, names)).collect(engine='streaming')
         found: list[tuple[float | None, int]] = []
         # A pair holds its two columns' ranks, filtered to the rows holding both, until its query ends.
@@ -669,7 +671,7 @@ class PolarsBackend:
 
     @in_column_batches
     def ordered_shares(self, table: pl.LazyFrame, pairs: list[tuple[str, str]]) -> list[tuple[int, int]]:
-        epochs = self.epoch_micros(table, {name for pair in pairs for name in pair})
+        epochs = self.epoch_micros(table, set(itertools.chain.from_iterable(pairs)))
         counts = []
         for at, (first, second) in enumerate(pairs):
             both = epochs[first].is_not_null() & epochs[second].is_not_null()
@@ -681,7 +683,7 @@ class PolarsBackend:
     def lag_quantiles(
         self, table: pl.LazyFrame, pairs: list[tuple[str, str]], levels: tuple[float, ...], k_min: int
     ) -> list[tuple[int, list[float], float | None, float | None]]:
-        epochs = self.epoch_micros(table, {name for pair in pairs for name in pair})
+        epochs = self.epoch_micros(table, set(itertools.chain.from_iterable(pairs)))
         measured = []
         for at, (first, second) in enumerate(pairs):
             lag = (epochs[second] - epochs[first]).cast(pl.Float64)

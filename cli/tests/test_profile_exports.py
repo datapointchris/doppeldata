@@ -1,4 +1,5 @@
 import importlib.util
+import itertools
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -112,7 +113,7 @@ CASES = (
     'a profile of rows fewer than k_min of which break a fact, against those rows',
     'a profile of a sample, against every row',
 )
-CHECKED = [(case, export_format) for case in CASES for export_format in CHECKS if (case, export_format) != (EVENTS, 'table-schema')]
+CHECKED = [pair for pair in itertools.product(CASES, CHECKS) if pair != (EVENTS, 'table-schema')]
 
 
 @pytest.mark.parametrize(('case', 'export_format'), CHECKED)

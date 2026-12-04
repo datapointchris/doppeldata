@@ -1,6 +1,7 @@
 """A table as a schema declares it, written as a seed: a profile marked `generated.engine: import`, holding no statistics."""
 
 import dataclasses as dc
+import itertools
 from collections.abc import Iterator
 from collections.abc import Mapping
 from typing import Any
@@ -51,7 +52,7 @@ class DeclaredTable:
             for column in self.columns
         }
         columns_only = expanded(dict(columns), None, self.name, self.imported_from)
-        declared = {path: facts for column in columns.values() for path, facts in declared_facts(column)}
+        declared = dict(itertools.chain.from_iterable(declared_facts(column) for column in columns.values()))
         generated = imported_generated(self.imported_from, declared)
         document: dict[str, Any] = {'kind': 'table', 'name': self.name, 'generated': generated}
         source = dict(self.source)

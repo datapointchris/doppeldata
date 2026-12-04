@@ -277,7 +277,8 @@ def command_line_refusal(error: UsageError) -> IssueCarrier:
         message = f'no such option: {error.option_name}'
         closest = list(error.possibilities or ())
         if context is not None:
-            valid = sorted(name for parameter in context.command.params for name in parameter.opts if name.startswith('--'))
+            names = itertools.chain.from_iterable(parameter.opts for parameter in context.command.params)
+            valid = sorted(name for name in names if name.startswith('--'))
     elif context is not None and (list_commands := getattr(context.command, 'list_commands', None)) is not None:
         field = 'command'
         valid = list_commands(context)
@@ -1404,7 +1405,8 @@ def scenario_list(as_json: JsonOption = False) -> None:
     if as_json:
         print_json(sections)
         return
-    width = max((len(row['name']) for rows in sections.values() for row in rows), default=0)
+    listed = itertools.chain.from_iterable(sections.values())
+    width = max((len(row['name']) for row in listed), default=0)
     lines: list[str] = []
     for title, rows in sections.items():
         lines += [*([''] if lines else []), title, *(f'  {row["name"]:<{width}}  {row["description"]}' for row in rows)]

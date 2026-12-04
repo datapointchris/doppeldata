@@ -6,6 +6,7 @@ table or a dependency rests on is counted over the rows the profile describes, s
 
 import collections
 import dataclasses as dc
+import itertools
 import math
 from typing import Any
 
@@ -216,7 +217,7 @@ def refused_float_tables(
         return frozenset()
     without = sections | {'conditionals': plain}
     plan = draft_plan(columns, derived, without)
-    members = {name for group in plan.copula_groups() for name in group}
+    members = set(itertools.chain.from_iterable(plan.copula_groups()))
     kept = set(plan.set_aside())
     return frozenset(
         (table['given'], table['column'])
@@ -286,7 +287,9 @@ class CopulaPairs:
 
 def copula_pairs(correlations: list[dict[str, Any]], groups: list[list[str]]) -> CopulaPairs:
     """The copula `groups` a plan draws, and what of each member's rank variance its strongest partner explains."""
-    group_of = {name: at for at, group in enumerate(groups) for name in group}
+    group_of: dict[str, int] = {}
+    for at, group in enumerate(groups):
+        group_of.update(dict.fromkeys(group, at))
     explained: dict[str, float] = {}
     for stated in correlations:
         a, b = stated['a'], stated['b']
@@ -331,8 +334,9 @@ def measured_pairs(backend: Backend, sample: Table, columns: list[DependenceColu
         for second in with_ordinal[at + 1 :]
         if first.name not in ordinal or second.name not in ordinal
     ]
-    category_pairs = [(first.name, second.name) for at, first in enumerate(categorical) for second in categorical[at + 1 :]]
-    ratio_pairs = [(numeric.name, other.name) for numeric in ranked if numeric.spec.kind in NUMERIC for other in categorical]
+    category_pairs = [(first.name, second.name) for first, second in itertools.combinations(categorical, 2)]
+    numerics = [column for column in ranked if column.spec.kind in NUMERIC]
+    ratio_pairs = [(numeric.name, other.name) for numeric, other in itertools.product(numerics, categorical)]
     spread = {column.name: off_mode_share(column) for column in ranked}
     found: list[MeasuredPair] = [
         (a, b, SPEARMAN, value if held >= least else None, held)
@@ -388,9 +392,8 @@ def listed_float_trials(
     """Each pair of a float column `listed_float` admits and a categorical column holding as many values or more, the
     float column first, with their Cramér's V on `sample` as a categorical pair's."""
     categorical = [column for column in columns if role(column) == CATEGORICAL]
-    pairs = [
-        (given.name, child.name) for given in columns if listed_float(given) for child in categorical if given.distinct <= child.distinct
-    ]
+    floats = [column for column in columns if listed_float(column)]
+    pairs = [(given.name, child.name) for given, child in itertools.product(floats, categorical) if given.distinct <= child.distinct]
     least = max(PAIR_ROWS, k_min)
     return [(a, b, sampled_v(both_held(cells), least)) for (a, b), cells in zip(pairs, backend.cross_counts(sample, pairs), strict=True)]
 
@@ -595,7 +598,7 @@ def conditional_table(
     written: dict[str, Any] = {'given': given, 'column': child, 'fractions': fractions}
     if kept[None]:
         written['other_fractions'] = shares(None, kept[None])
-    return written, min(count for counts in kept.values() for count in counts.values())
+    return written, min(itertools.chain.from_iterable(counts.values() for counts in kept.values()))
 
 
 def conditionals_without_floor(
@@ -711,10 +714,10 @@ def quantile_entries(
         entry: dict[str, Any] = {'given': given, 'column': child, 'quantiles': listed}
         if None in kept:
             entry['other'] = written(kept[None], integral)
-        fewest = min(
-            rows_to_the_nearer_end(levels[at][name], groups[at][group][0]) for group, quantiles in kept.items() for name in quantiles
-        )
-        entries.append((entry, fewest))
+        ends: list[int] = []
+        for group, quantiles in kept.items():
+            ends.extend(rows_to_the_nearer_end(levels[at][name], groups[at][group][0]) for name in quantiles)
+        entries.append((entry, min(ends)))
     return entries
 
 
@@ -758,7 +761,7 @@ def conditional_fractions(
     def zeros_stated(given: str, child: str) -> bool:
         return child in numeric and (frozen.gives('conditional_fractions', given, child) or not copula.share_group(given, child))
 
-    pairs = [(parent.name, child.name) for parent in givens for child in columns if child is not parent and rated(child)]
+    pairs = [(parent.name, child.name) for parent, child in itertools.product(givens, columns) if child is not parent and rated(child)]
     tried = [
         (given, child)
         for (given, child), groups in zip(pairs, backend.grouped_rates(sample, pairs), strict=True)
@@ -865,7 +868,8 @@ def parent_rates(by_value: RateCounts, given_values: list[str], k_min: int) -> P
     null = by_value.get(None)
     null = null if null is not None and null[0] and floored(*null) else None
     stated = [*kept.values(), *([other] if other[0] else []), *([null] if null else [])]
-    fewest = min(count for rows, counted in stated for count in (rows, counted, rows - counted) if count)
+    counts = itertools.chain.from_iterable((rows, counted, rows - counted) for rows, counted in stated)
+    fewest = min(count for count in counts if count)
     return ParentRates(
         {value: rate(counted, rows) for value, (rows, counted) in kept.items()},
         rate(other[1], other[0]) if other[0] else None,

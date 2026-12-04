@@ -10,6 +10,7 @@ mergeSchema. It needs only PySpark, so it runs on any image's own Python.
 """
 
 import collections
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -103,7 +104,7 @@ def text_outcome(spark: SparkSession, dataset: Path, format: str, schema: str, o
                 missed[fault['column']] += 1
         by_column = f' (missed in {", ".join(f"{column} {count}" for column, count in missed.most_common())})' if caught and missed else ''
         found.append(f'{kind}: caught {caught} of {len(located)} lines placed{by_column}')
-    unplaced = sum(count for held in corrupt.values() for count in held.values())
+    unplaced = sum(sum(held.values()) for held in corrupt.values())
     found.append(f'read {rows} rows of {written} written; {unplaced} corrupt records no fault line holds')
     return found
 
@@ -118,7 +119,7 @@ def header_outcome(spark: SparkSession, dataset: Path) -> list[str]:
 def parquet_outcome(spark: SparkSession, dataset: Path) -> list[str]:
     faults = faults_of(dataset)
     paths = [str(path) for path in data_files(dataset, 'parquet')]
-    drifted = sorted({column for fault in faults for column in (fault['detail'].get('columns') or [])})
+    drifted = sorted(set(itertools.chain.from_iterable(fault['detail'].get('columns') or [] for fault in faults)))
     outcomes = []
     for merge in (False, True):
         try:

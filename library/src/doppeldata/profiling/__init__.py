@@ -4,6 +4,7 @@ import dataclasses as dc
 import difflib
 import importlib
 import importlib.metadata
+import itertools
 import logging
 import os
 import time
@@ -333,7 +334,9 @@ def profiled_bundle(
     if not named:
         raise SourceError(issue_codes.DATA_NOT_NAMED, 'no data was named; name a file, a directory or an s3:// prefix')
     listings = [listed_source(item, engine) for item in named]
-    grouped = [(table.source, reading) for listed, reading in listings for table in table_grouping.grouped(listed)]
+    grouped = []
+    for listed, reading in listings:
+        grouped += [(table.source, reading) for table in table_grouping.grouped(listed)]
     names = [source.name for source, _ in grouped]
     alike = sorted({name for name in names if names.count(name) > 1})
     if alike:
@@ -359,9 +362,8 @@ def bundle_name(sources: list[Source]) -> str:
     """The name of what was named, or the last segment of the directory or prefix several sources share."""
     if len(sources) == 1:
         return sources[0].name
-    roots = [
-        root.removeprefix('s3://') if root.startswith('s3://') else str(Path(root).resolve()) for source in sources for root in source.roots
-    ]
+    named_roots = itertools.chain.from_iterable(source.roots for source in sources)
+    roots = [root.removeprefix('s3://') if root.startswith('s3://') else str(Path(root).resolve()) for root in named_roots]
     try:
         shared = os.path.commonpath(roots)
     except ValueError:
@@ -534,7 +536,7 @@ def relationship_counts(
     """For each relationship, named as its child table, columns, parent table and key columns, what
     `Backend.foreign_key_counts` counts over every row of both. `data` holds each table, anything `profile` reads, by
     name, each read as one table at the types `profile` reads it as, and in the dialect `dialects` holds for it."""
-    named = {table for child, _, parent, _ in relationships for table in (child, parent)}
+    named = {child for child, _, _, _ in relationships} | {parent for _, _, parent, _ in relationships}
     listed = {name: listed_source(data[name], engine)[0] for name in data if name in named}
     if not listed:
         return []

@@ -13,7 +13,8 @@ from typer.testing import CliRunner
 def nodes(command: Any, path: tuple[str, ...] = ()) -> list[tuple[tuple[str, ...], Any]]:
     """Every group and command under `command`, with the words that reach it."""
     children = getattr(command, 'commands', {})
-    return [(path, command), *(node for name, child in children.items() for node in nodes(child, (*path, name)))]
+    below = itertools.chain.from_iterable(nodes(child, (*path, name)) for name, child in children.items())
+    return [(path, command), *below]
 
 
 def example_words(command: Any) -> list[list[str]]:
@@ -36,7 +37,7 @@ def test_every_command_answers_help_with_examples_that_parse_and_every_leaf_take
             assert CliRunner().invoke(app, [*words, '--help']).exit_code == 0, words
         if hasattr(command, 'commands'):
             continue
-        flags = {name for parameter in command.params for name in parameter.opts}
+        flags = set(itertools.chain.from_iterable(parameter.opts for parameter in command.params))
         assert '--json' in flags, path
         assert ('-v' in flags) == ('-q' in flags), path
 

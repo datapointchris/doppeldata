@@ -9,6 +9,7 @@ declared, and again ignoring errors where the first read raises. The Parquet fil
 
 import bisect
 import collections
+import itertools
 import json
 import re
 import sys
@@ -78,7 +79,9 @@ def read_csv(dataset: Path, columns: dict[str, str]) -> list[str]:
         else:
             lines.append(f'placed in {len(files)} files, {file_outcome(files, rejects, raised, placed_lines)}')
         lines[-1] = f'{kind}: {lines[-1]}'
-    unplaced = sum(1 for file, held in rejects.items() for line in held if (file, line) not in placed_lines)
+    unplaced = 0
+    for file, held in rejects.items():
+        unplaced += sum((file, line) not in placed_lines for line in held)
     raised_unfaulted = sorted(set(raised) - {fault['file'] for fault in faults})
     return [*lines, f'rejected {unplaced} lines no fault names; raised in {len(raised_unfaulted)} files no fault names']
 
@@ -91,7 +94,9 @@ def file_outcome(files: list[str], rejects: dict[str, dict[int, str]], raised: d
     """What reading the files a file fault was placed in gave: the error any raised, and the lines the rest rejected that
     no row fault names."""
     errors = sorted({raised[file] for file in files if file in raised})
-    rejected = collections.Counter(error for file in files for line, error in rejects.get(file, {}).items() if (file, line) not in placed)
+    rejected: collections.Counter[str] = collections.Counter()
+    for file in files:
+        rejected.update(error for line, error in rejects.get(file, {}).items() if (file, line) not in placed)
     outcome = f'rejected {sum(rejected.values())} lines no row fault names ({described(rejected)})'
     return f'raised in {sum(file in raised for file in files)}: {"; ".join(errors)}; {outcome}' if errors else outcome
 
@@ -124,7 +129,7 @@ def read_ndjson(dataset: Path, columns: dict[str, str]) -> list[str]:
 def read_parquet(dataset: Path) -> list[str]:
     faults = faults_of(dataset)
     paths = [str(path) for path in data_files(dataset, 'parquet')]
-    drifted = sorted({column for fault in faults for column in drifted_columns(fault)})
+    drifted = sorted(set(itertools.chain.from_iterable(drifted_columns(fault) for fault in faults)))
     outcomes = []
     for by_name in (False, True):
         with duckdb.connect() as connection:

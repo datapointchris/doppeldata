@@ -4,6 +4,7 @@ The Spark and Polars profilers and the seeds of Spark, pandera and dataframely s
 reads as one Arrow type whichever of them meets it. It imports neither pyspark nor polars, so a seed needs neither.
 """
 
+import itertools
 from typing import Any
 
 # A decimal with no stated precision takes Arrow's widest.
@@ -26,7 +27,7 @@ SPARK_SCALARS = {
     'DayTimeIntervalType': 'duration[us]',
 }
 POLARS_SCALARS = {
-    **{f'{sign}Int{bits}': f'{sign.lower()}int{bits}' for sign in ('', 'U') for bits in (8, 16, 32, 64)},
+    **{f'{sign}Int{bits}': f'{sign.lower()}int{bits}' for sign, bits in itertools.product(('', 'U'), (8, 16, 32, 64))},
     'Float32': 'float',
     'Float64': 'double',
     'String': 'string',

@@ -8,6 +8,7 @@ sharing most of their column names are one table, and each cluster of such folde
 import contextlib
 import dataclasses as dc
 import importlib
+import itertools
 import json
 import os
 import random
@@ -122,7 +123,7 @@ def grouped(source: Source) -> list[GroupedTable]:
         clusters = [[folder] for folder in sorted(folders)]
     tables = []
     for cluster in clusters:
-        files = tuple(sorted((file for folder in cluster for file in folders[folder]), key=lambda file: file.path))
+        files = tuple(sorted(itertools.chain.from_iterable(folders[folder] for folder in cluster), key=lambda file: file.path))
         # A table of one named folder is read from that folder, so a reader finds its Hive keys below it.
         alone = len(cluster) == 1 and cluster[0] not in (ROOT_FOLDER, PARTITIONS)
         roots = (joined(root, cluster[0]),) if alone else source.roots
@@ -178,7 +179,7 @@ def folder_schemas(folders: dict[str, list[SourceFile]], source_format: SourceFo
         else sorted(random.Random(FILES_SEED).sample(files, FILES_READ), key=lambda file: file.path)
         for folder, files in folders.items()
     }
-    every = tuple(file for files in chosen.values() for file in files)
+    every = tuple(itertools.chain.from_iterable(chosen.values()))
     named = dict(zip((file.path for file in every), file_schemas(every, source_format), strict=True))
     schemas: dict[str, Schema | None] = {}
     for folder, files in chosen.items():

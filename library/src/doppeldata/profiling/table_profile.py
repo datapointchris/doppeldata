@@ -4,6 +4,7 @@ import collections
 import dataclasses as dc
 import datetime as dt
 import importlib
+import itertools
 import math
 import random
 import warnings
@@ -1070,7 +1071,7 @@ class StatedCounts:
 
 
 def small_cell(cells: list[list[int]], k_min: int) -> bool:
-    return any(0 < rows < k_min for region in cells for rows in region)
+    return any(0 < rows < k_min for rows in itertools.chain.from_iterable(cells))
 
 
 def histogram_binning(

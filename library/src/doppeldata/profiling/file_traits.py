@@ -3,6 +3,7 @@ reader rejects. No value statistic of a column is read from a file: a Parquet fo
 """
 
 import collections
+import itertools
 from collections.abc import Iterable
 from pathlib import PurePosixPath
 from typing import Any
@@ -177,7 +178,8 @@ def malformed_rows(rejected: dict[str, int], unparsed: int, rows: int, described
 
 def parquet_section(footers: tuple[ParquetFooter, ...]) -> dict[str, Any]:
     """The writer settings that reproduce the files' layout, and what their footers say of the writer that made them."""
-    groups = sorted(rows for footer in footers for rows, _ in footer.row_groups)
+    row_groups = list(itertools.chain.from_iterable(footer.row_groups for footer in footers))
+    groups = sorted(rows for rows, _ in row_groups)
     codec = PARQUET_CODECS.get(most_common(footer.codec for footer in footers) or '')
     statistics = (
         'page' if most(footer.page_index for footer in footers) else 'chunk' if most(footer.statistics for footer in footers) else 'none'
@@ -190,7 +192,7 @@ def parquet_section(footers: tuple[ParquetFooter, ...]) -> dict[str, Any]:
             if most(column in other.dictionary_columns for other in footers)
         }
     )
-    every_column = {column for footer in footers for column in footer.columns}
+    every_column = set(itertools.chain.from_iterable(footer.columns for footer in footers))
     units = {
         column: most_common(footer.timestamp_units[column] for footer in footers if column in footer.timestamp_units)
         for footer in footers
@@ -216,7 +218,7 @@ def parquet_section(footers: tuple[ParquetFooter, ...]) -> dict[str, Any]:
         'row_groups': {
             'per_file': quantiles_of(sorted(len(footer.row_groups) for footer in footers)),
             'rows': quantiles_of(groups),
-            'compressed_bytes': quantiles_of(sorted(size for footer in footers for _, size in footer.row_groups)),
+            'compressed_bytes': quantiles_of(sorted(size for _, size in row_groups)),
         },
         'decimal_scale_drift': any(len(found) > 1 for found in scales.values()),
         'footers_read': len(footers),
@@ -242,4 +244,4 @@ def most(flags: Iterable[bool]) -> bool:
 
 
 def all_counts(table: json_paths.ProfiledTable) -> list[json_paths.TypeCounts]:
-    return [*table.counts.values(), *(counts for element in table.elements.values() for counts in all_counts(element))]
+    return [*table.counts.values(), *itertools.chain.from_iterable(all_counts(element) for element in table.elements.values())]

@@ -6,6 +6,7 @@ contract, each foreign key a relationship from its property.
 """
 
 import io
+import itertools
 from typing import Any
 
 from doppeldata.profile_exports.contract_columns import ContractColumn
@@ -29,7 +30,8 @@ TEMPORAL_TYPES = ('date', 'timestamp')
 
 def odcs_contract(document: ContractDocument, examples: dict[str, dict[str, list[Any]]]) -> str:
     """The contract as YAML. `examples` holds each table's generated example values by column."""
-    left_out = [note.note for table in document.tables for note in table.left_out() if note.fact not in QUALITY_FACTS]
+    notes = itertools.chain.from_iterable(table.left_out() for table in document.tables)
+    left_out = [note.note for note in notes if note.fact not in QUALITY_FACTS]
     description = {'purpose': f'The contract of {document.name}, exported from its doppeldata profile, which holds no rows.'}
     if left_out:
         description['limitations'] = 'Left out, because the profile does not state it holds for every row: ' + '; '.join(left_out) + '.'

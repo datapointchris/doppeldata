@@ -1,6 +1,7 @@
 """The thresholds a check and a diff hold each metric to: each metric's default, overridden for every column or for one."""
 
 import dataclasses as dc
+import itertools
 import json
 from collections.abc import Mapping
 from pathlib import Path
@@ -88,7 +89,8 @@ class Thresholds:
 
         `refusing` says why nothing scores, such as `a diff compares two profiles`.
         """
-        named = sorted({name for metrics in (self.defaults, *self.columns.values()) for name in metrics if name in SCORES_BY_NAME})
+        set_names = itertools.chain(self.defaults, *self.columns.values())
+        named = sorted({name for name in set_names if name in SCORES_BY_NAME})
         if named and not scoring:
             message = f'the thresholds set {", ".join(named)}, which score data against the real data, and {refusing}'
             raise InvalidThresholds([Issue(issue_codes.THRESHOLDS_NEED_AGAINST, None, message, named)])
@@ -97,7 +99,8 @@ class Thresholds:
         """Refuse a column the source profile does not hold, or none of a bundle's tables do, which a misspelled name would
         be. Each metric measures the source's columns."""
         sources = source if isinstance(source, list) else [source]
-        held = {column['name'] for document in sources for column in document.get('columns') or []}
+        columns = itertools.chain.from_iterable(document.get('columns') or [] for document in sources)
+        held = {column['name'] for column in columns}
         unknown = sorted(name for name in self.columns if name not in held)
         if unknown:
             known = tuple(sorted(held))

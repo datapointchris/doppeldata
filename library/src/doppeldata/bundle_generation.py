@@ -6,6 +6,7 @@ manifest naming each.
 """
 
 import dataclasses as dc
+import itertools
 import json
 import os
 import time
@@ -106,7 +107,7 @@ def scenarios_record(scenarios: dict[str, Scenario]) -> dict[str, Any] | None:
     and each scenario's name, path and SHA-256 where several apply. None where none applies."""
     if not scenarios:
         return None
-    members = [member for applied in scenarios.values() for member in (applied.members or (applied,))]
+    members = list(itertools.chain.from_iterable(applied.members or (applied,) for applied in scenarios.values()))
     lone_path = members[0].path if len(members) == 1 else None
     record: dict[str, Any] = {
         'name': '+'.join(member.name for member in members),

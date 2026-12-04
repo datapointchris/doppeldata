@@ -12,6 +12,7 @@ import dataclasses as dc
 import datetime as dt
 import importlib
 import io
+import itertools
 import math
 import os
 import socket
@@ -145,7 +146,7 @@ SPARK_ENCODINGS = {'utf-8': 'UTF-8', 'latin-1': 'ISO-8859-1', 'utf-16': 'UTF-16'
 DELIMITED_DIALECT_MODULE = 'doppeldata.profiling.delimited_dialect'
 DUCKDB_CONFIG: dict[str, str | bool | int | float | list[str]] = {'autoinstall_known_extensions': False, 'autoload_known_extensions': False}
 
-unspelled = sorted({layout for layouts in RAW_TYPE_LAYOUTS.values() for layout in layouts} - SPARK_LAYOUTS.keys())
+unspelled = sorted(set(itertools.chain.from_iterable(RAW_TYPE_LAYOUTS.values())) - SPARK_LAYOUTS.keys())
 if unspelled:
     raise RuntimeError(f'the Spark backend has no datetime pattern for {", ".join(unspelled)}')
 
@@ -524,7 +525,10 @@ class EndValues:
                 if len(values) > k:
                     values = values.take((compute.bottom_k_unstable if low else compute.top_k_unstable)(values, k))
                 held[index] = values
-        rows = [(index, str(value)) for index, values in enumerate(held) if values is not None for value in values.to_pylist()]
+        rows = []
+        for index, values in enumerate(held):
+            if values is not None:
+                rows += [(index, str(value)) for value in values.to_pylist()]
         if rows:
             requests, texts = zip(*rows, strict=True)
             yield pa.record_batch([pa.array(requests, pa.int32()), pa.array(texts, pa.string())], names=['request', 'value'])
@@ -591,7 +595,9 @@ class SplitSteps:
                         low, high = least(low, first - state[1]), greatest(high, first - state[1])
                     state[1], state[2], state[3] = last, least(state[2], low), greatest(state[3], high)
                 start = stop
-        rows = [(file, block, part, name, *state) for (file, block), held in splits.items() for name, state in held.items()]
+        rows = []
+        for (file, block), held in splits.items():
+            rows += [(file, block, part, name, *state) for name, state in held.items()]
         if rows:
             fields = list(zip(*rows, strict=True))
             types = [pa.string(), pa.int64(), pa.int32(), pa.string(), pa.int64(), pa.int64(), pa.int64(), pa.int64()]
@@ -862,7 +868,7 @@ class SparkBackend:
             if not aggregated:
                 continue
             folded = [AGGREGATED[request.statistic](operand(request), request.argument) for request in aggregated]
-            row = table.agg(*(aggregate for fold in folded for aggregate in fold.columns)).collect()[0]
+            row = table.agg(*itertools.chain.from_iterable(fold.columns for fold in folded)).collect()[0]
             position = 0
             for request, fold in zip(aggregated, folded, strict=True):
                 answers[request] = fold.answer(list(row[position : position + len(fold.columns)]))
@@ -872,7 +878,8 @@ class SparkBackend:
         answers |= self.distinct_counts(table, [request for request in requests if request.statistic in ESTIMATED], operand)
         ordered = [request for request in requests if request.statistic in ORDERED]
         bounded = [request for request in requests if request.statistic in BOUNDED]
-        bounds = [Request(request.column, name, request.argument) for request in bounded for name in ('trimmed_low', 'trimmed_high')]
+        trims = itertools.product(bounded, ('trimmed_low', 'trimmed_high'))
+        bounds = [Request(request.column, name, request.argument) for request, name in trims]
         extremes = self.ordered(table, [*ordered, *(bound for bound in bounds if bound not in ordered)], operand)
         answers |= {request: extremes[request] for request in ordered}
         answers |= self.distinct_days(table, bounded, extremes, operand)
@@ -888,7 +895,10 @@ class SparkBackend:
         if not requests:
             return {}
         tuples = list(dict.fromkeys(request.argument for request in requests))
-        hashes = [sf.xxhash64(*(part for name in names for part in (column(name), column(name).isNull()))) for names in tuples]
+        hashes = []
+        for names in tuples:
+            parts = itertools.chain.from_iterable((column(name), column(name).isNull()) for name in names)
+            hashes.append(sf.xxhash64(*parts))
         keyed = sf.inline(sf.array(*(sf.struct(sf.lit(index).alias('n'), hashed.alias('h')) for index, hashed in enumerate(hashes))))
         groups = table.select(keyed).groupBy('n', 'h').count()
         counted = groups.groupBy('n').agg(sf.count(sf.lit(1)).alias('distinct'), count_where(sf.col('count') == 1).alias('unique'))
@@ -918,7 +928,7 @@ class SparkBackend:
         is exact in a double, and a constant column's variance is exactly zero rather than a division ANSI mode raises."""
         if not pairs:
             return []
-        names = list(dict.fromkeys(name for pair in pairs for name in pair))
+        names = list(dict.fromkeys(itertools.chain.from_iterable(pairs)))
         twice_middle = self.row_count(table) + 1
         ranked = self.persist(table.select(*self.average_ranks(table, names)))
         centered = ranked.select(*((2 * sf.col(f'r{index}') - twice_middle).alias(f'r{index}') for index in range(len(names))))
@@ -944,7 +954,7 @@ class SparkBackend:
         if not pairs:
             return []
         specs = {spec.name: spec for spec in self.schema(table)}
-        names = list(dict.fromkeys(name for pair in pairs for name in pair))
+        names = list(dict.fromkeys(itertools.chain.from_iterable(pairs)))
         ordered = table.select(*(Operand(column(name), specs[name], self.major).ordered.alias(f'o{at}') for at, name in enumerate(names)))
         found: list[float | None] = []
         for start in range(0, len(pairs), PAIRS_PER_QUERY):
@@ -981,9 +991,9 @@ class SparkBackend:
         keyed = sf.inline(
             sf.array(*(sf.struct(sf.lit(index).alias('n'), sf.col(f'c{index}').alias('v')) for index in range(len(categoricals))))
         )
-        moments = [
-            moment for index in range(len(numerics)) for moment in (sf.count(f'r{index}'), sf.mean(f'r{index}'), sf.var_pop(f'r{index}'))
-        ]
+        moments = []
+        for index in range(len(numerics)):
+            moments += [sf.count(f'r{index}'), sf.mean(f'r{index}'), sf.var_pop(f'r{index}')]
         held = [sf.col(f'r{index}') for index in range(len(numerics))]
         by_column: dict[int, list[Any]] = {}
         for row in ranked.select(keyed, *held).where(sf.col('v').isNotNull()).groupBy('n', 'v').agg(*moments).collect():
@@ -1089,10 +1099,14 @@ class SparkBackend:
             )
             for first, second in pairs
         ]
-        measured = [aggregate for lag in lags for aggregate in (sf.count(lag), sf.percentile_approx(lag, list(levels), QUANTILE_ACCURACY))]
+        measured = []
+        for lag in lags:
+            measured += [sf.count(lag), sf.percentile_approx(lag, list(levels), QUANTILE_ACCURACY)]
         row = table.agg(*measured).collect()[0]
-        keys = [lag.alias(f'{HIDDEN_COLUMN_PREFIX}_end_{index}') for index, lag in enumerate(lag for lag in lags for _ in range(2))]
-        ends = tuple((k_min, low) for _ in lags for low in (True, False))
+        # Each lag is keyed twice, once for its low end and once for its high end.
+        doubled = itertools.chain.from_iterable((lag, lag) for lag in lags)
+        keys = [lag.alias(f'{HIDDEN_COLUMN_PREFIX}_end_{index}') for index, lag in enumerate(doubled)]
+        ends = ((k_min, True), (k_min, False)) * len(lags)
         nearest: dict[int, list[int]] = {}
         for end in table.select(*keys).mapInArrow(EndValues(ends), END_VALUES_SCHEMA).collect():
             nearest.setdefault(end['request'], []).append(int(end['value']))

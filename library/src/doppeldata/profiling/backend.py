@@ -3,6 +3,7 @@
 import dataclasses as dc
 import enum
 import hashlib
+import itertools
 from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING
 from typing import Any
@@ -201,7 +202,7 @@ class Source:
 
     @property
     def partition_keys(self) -> tuple[str, ...]:
-        return tuple(dict.fromkeys(key for file in self.files for key in file.partition_keys))
+        return tuple(dict.fromkeys(itertools.chain.from_iterable(file.partition_keys for file in self.files)))
 
     @property
     def fingerprint(self) -> str | None:

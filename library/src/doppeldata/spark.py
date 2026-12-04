@@ -8,6 +8,7 @@ so a job that never touches Spark carries neither.
 
 import dataclasses as dc
 import functools
+import itertools
 import json
 import os
 import re
@@ -163,7 +164,7 @@ class RangeWrites:
     bucket: str | None
 
     def __call__(self, batches: Iterator[Any]) -> Iterator[Any]:
-        ranges = [number for batch in batches for number in batch.column(0).to_pylist()]
+        ranges = list(itertools.chain.from_iterable(batch.column(0).to_pylist() for batch in batches))
         if not ranges:
             return
         engine = self.executor_plan.plan()

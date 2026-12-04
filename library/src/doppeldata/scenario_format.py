@@ -12,6 +12,7 @@ import functools
 import importlib
 import importlib.resources
 import io
+import itertools
 import json
 import os
 from collections.abc import Iterator
@@ -104,7 +105,8 @@ def validators() -> dict[str, jsonschema.Draft202012Validator]:
 
 
 def schema_issues(validator: jsonschema.Draft202012Validator, value: Any, at: PointerParts) -> list[Issue]:
-    return [issue for error in validator.iter_errors(value) for issue in schema_error_issues(error, at, SCENARIO_DOCUMENT)]
+    errors = validator.iter_errors(value)
+    return list(itertools.chain.from_iterable(schema_error_issues(error, at, SCENARIO_DOCUMENT) for error in errors))
 
 
 def check(plain: Any) -> list[Issue]:
@@ -334,7 +336,7 @@ class Scenario:
     def compose(cls, *scenarios: 'Scenario') -> 'Scenario':
         """Several scenarios as one, applied in order: their patches merge left to right, and their perturbations and
         expectations concatenate. Its name joins theirs with `+`, and its SHA-256 is the composed document's."""
-        members = tuple(member for scenario in scenarios for member in (scenario.members or (scenario,)))
+        members = tuple(itertools.chain.from_iterable(scenario.members or (scenario,) for scenario in scenarios))
         if not members:
             raise InvalidArgument(issue_codes.COMPOSE_NOTHING, 'compose takes one scenario or more', field='scenarios')
         if len(members) == 1:
@@ -351,8 +353,8 @@ class Scenario:
         patches = [each['patch'] for each in plain if each.get('patch') is not None]
         if patches:
             document['patch'] = functools.reduce(composed_patch, patches)
-        document['perturbations'] = [entry for each in plain for entry in each.get('perturbations') or []]
-        document['expect'] = [expectation for each in plain for expectation in each.get('expect') or []]
+        document['perturbations'] = list(itertools.chain.from_iterable(each.get('perturbations') or [] for each in plain))
+        document['expect'] = list(itertools.chain.from_iterable(each.get('expect') or [] for each in plain))
         composed = cls(document, None, members)
         issues = composed.validate()
         if issues:

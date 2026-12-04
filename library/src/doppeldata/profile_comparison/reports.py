@@ -1,6 +1,7 @@
 """The reports a check and a diff return, shaped as the `check` and `diff` schemas the engine's Rust model derives."""
 
 import dataclasses as dc
+import itertools
 import json
 from typing import Any
 from typing import ClassVar
@@ -299,9 +300,11 @@ class BundleCheckReport:
 
     def failures(self) -> Failures:
         """What failed across the bundle: the relationship metrics, then each table's in order."""
-        metrics = self.relationships + [result for table in self.tables for result in table.report.metrics]
-        changes = [change for table in self.tables for change in table.report.changes]
-        return Failures.of(metrics, changes, [result for table in self.tables for result in table.report.expectations])
+        reports = [table.report for table in self.tables]
+        metrics = self.relationships + list(itertools.chain.from_iterable(report.metrics for report in reports))
+        changes = list(itertools.chain.from_iterable(report.changes for report in reports))
+        expectations = list(itertools.chain.from_iterable(report.expectations for report in reports))
+        return Failures.of(metrics, changes, expectations)
 
     def failure_message(self) -> str:
         """What `CheckFailed` says of a bundle check the data did not pass."""

@@ -44,9 +44,9 @@ class TextColumn:
 
 def null_tokens(backend: Backend, table: Table, specs: list[ColumnSpec]) -> dict[str, dict[str, int]]:
     """Each column's rows by the null token they hold, an empty field's under `EMPTY`, leaving out a token no row holds."""
-    requests = [
-        request for spec in specs for request in (Request(spec.name, 'null_count'), Request(spec.name, 'listed_value_counts', NULL_TOKENS))
-    ]
+    requests = []
+    for spec in specs:
+        requests += [Request(spec.name, 'null_count'), Request(spec.name, 'listed_value_counts', NULL_TOKENS)]
     counted = backend.aggregate(table, requests)
     tokens = {}
     for spec in specs:

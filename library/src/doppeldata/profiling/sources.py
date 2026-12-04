@@ -1,5 +1,6 @@
 """The data a profile describes: files on disk or under an `s3://` prefix, or a table already in memory."""
 
+import itertools
 import os
 from pathlib import Path
 from pathlib import PurePosixPath
@@ -17,7 +18,9 @@ from doppeldata.profiling.backend import Source
 from doppeldata.profiling.backend import SourceFile
 from doppeldata.profiling.backend import SourceFormat
 
-SUFFIX_FORMATS = {suffix: source_format for source_format, traits in FORMAT_TRAITS.items() for suffix in traits.suffixes}
+SUFFIX_FORMATS: dict[str, SourceFormat] = {}
+for source_format, traits in FORMAT_TRAITS.items():
+    SUFFIX_FORMATS.update(dict.fromkeys(traits.suffixes, source_format))
 # The format of a text file compressed with one of these is the suffix before it.
 COMPRESSION_SUFFIXES = tuple(TEXT_CODEC_SUFFIXES)
 # Hadoop's names for S3, which a Spark user writes.
@@ -33,7 +36,7 @@ def resolve(data: Any) -> Source:
     items = [s3_url(os.fspath(item)) for item in ([data] if isinstance(data, str | os.PathLike) else data)]
     if not items:
         raise SourceError(issue_codes.DATA_NOT_NAMED, 'no data was named; name a file, a directory or an s3:// prefix')
-    files = tuple(file for item in items for file in listed_files(item))
+    files = tuple(itertools.chain.from_iterable(listed_files(item) for item in items))
     formats = sorted({found.value for found in map(format_of, (file.path for file in files)) if found})
     if len(formats) > 1:
         message = f'{", ".join(items)} holds files of {len(formats)} formats, {", ".join(formats)}; profile one format at a time'

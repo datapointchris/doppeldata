@@ -207,10 +207,9 @@ def test_a_profile_states_correlations_a_dependency_floored_conditional_cells_an
     for (given, child), entry in conditionals.items():
         counted = {(row[given], row[child]): row['len'] for row in frame.group_by(given, child).len().iter_rows(named=True)}
         given_rows = dict(frame.group_by(given).len().iter_rows())
-        assert all(counted[value, written] >= 11 for value, row in entry['fractions'].items() for written in row)
-        assert all(
-            not 0 < given_rows[value] - sum(counted[value, written] for written in row) < 11 for value, row in entry['fractions'].items()
-        )
+        for value, row in entry['fractions'].items():
+            assert all(counted[value, written] >= 11 for written in row)
+            assert not 0 < given_rows[value] - sum(counted[value, written] for written in row) < 11
     assert not any('fax' in row for row in conditionals['region', 'channel']['fractions'].values())
     # A sample of a quarter of the rows holds a quarter of the ids, and still states the whole table's sequence.
     for sample in (None, rows // 4):

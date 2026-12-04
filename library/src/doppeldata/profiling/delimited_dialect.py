@@ -11,6 +11,7 @@ files are known to be written in, as a doppeldata manifest records one, is read 
 import codecs
 import collections
 import dataclasses as dc
+import itertools
 import random
 import re
 from typing import Any
@@ -296,7 +297,7 @@ def glue_header(records: list[list[Field]]) -> bool | None:
     )
     if not named:
         return False
-    return True if any(not is_text(field.text) for record in records[1:] for field in record) else None
+    return True if any(not is_text(field.text) for field in itertools.chain.from_iterable(records[1:])) else None
 
 
 def is_text(value: str) -> bool:
@@ -335,7 +336,7 @@ def quoting_of(records: list[list[Field]]) -> str:
 
     A block quoting no field reads as `necessary`, because a writer that never quotes writes it alike.
     """
-    fields = [field for record in records for field in record if field.text or field.quoted]
+    fields = [field for field in itertools.chain.from_iterable(records) if field.text or field.quoted]
     if not any(field.quoted for field in fields):
         return 'necessary'
     if all(field.quoted for field in fields):

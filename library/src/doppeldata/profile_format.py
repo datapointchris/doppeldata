@@ -11,6 +11,7 @@ import datetime as dt
 import hashlib
 import importlib.resources
 import io
+import itertools
 import json
 import math
 from collections.abc import Iterator
@@ -111,7 +112,8 @@ class GivenList:
 
     def keys(self, entry: dict[str, Any]) -> set[str]:
         """The values of the given column the entry lists."""
-        return {key for field in self.by_value if isinstance(by := entry.get(field), dict) for key in by}
+        listed = [by for field in self.by_value if isinstance(by := entry.get(field), dict)]
+        return set(itertools.chain.from_iterable(listed))
 
     @property
     def unlisted_fields(self) -> tuple[str, ...]:
@@ -140,7 +142,8 @@ class GivenList:
         """The child's values the entry keys its groups by, or None where its values key nothing."""
         if not self.child_keyed:
             return None
-        return {value for group in self.groups(entry) if isinstance(group, dict) for value in group}
+        keyed = [group for group in self.groups(entry) if isinstance(group, dict)]
+        return set(itertools.chain.from_iterable(keyed))
 
 
 # The dataset's lists naming a parent column and the values of it each entry is drawn given.
@@ -482,12 +485,12 @@ def schema_error_issues(error: jsonschema.exceptions.ValidationError, at: Pointe
         typed = [errors for errors in branches.values() if not any(map(not_its_type, errors))]
         meant = [errors for errors in typed if not any(map(misses_tag, errors))]
         if len(meant) == 1:
-            return [issue for inner in meant[0] for issue in schema_error_issues(inner, at, codes)]
-        missed = [inner for errors in typed for inner in errors if misses_tag(inner)]
+            return list(itertools.chain.from_iterable(schema_error_issues(inner, at, codes) for inner in meant[0]))
+        missed = [inner for inner in itertools.chain.from_iterable(typed) if misses_tag(inner)]
         if not meant and missed:
-            tags = [tag for inner in missed for tag in tag_of(inner.schema)]
+            tags = list(itertools.chain.from_iterable(tag_of(inner.schema) for inner in missed))
             return [tag_issue(missed[0].instance, tags, (*at, *missed[0].absolute_path), codes)]
-        best = jsonschema.exceptions.best_match([inner for errors in meant for inner in errors] or error.context)
+        best = jsonschema.exceptions.best_match(list(itertools.chain.from_iterable(meant)) or error.context)
         if best is not None:
             return schema_error_issues(best, at, codes)
     path = (*at, *error.absolute_path)

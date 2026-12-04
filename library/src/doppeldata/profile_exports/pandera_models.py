@@ -5,6 +5,8 @@ pattern where the profile states them of every value. pandera checks no format a
 list, so those are named as left out.
 """
 
+import itertools
+
 from doppeldata.profile_exports.contract_columns import ContractColumn
 from doppeldata.profile_exports.contract_columns import ContractDocument
 from doppeldata.profile_exports.contract_columns import ContractTable
@@ -95,7 +97,7 @@ def unchecked(column: ContractColumn) -> list[str]:
 
 
 def nested(column: ContractColumn) -> list[ContractColumn]:
-    return [found for inner in column.nested() for found in (inner, *nested(inner))]
+    return list(itertools.chain.from_iterable((inner, *nested(inner)) for inner in column.nested()))
 
 
 def polars_annotation(column: ContractColumn) -> str | None:

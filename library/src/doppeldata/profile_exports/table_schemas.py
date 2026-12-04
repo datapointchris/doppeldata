@@ -6,6 +6,7 @@ Constraints hold for every row, and `missingValues` holds the CSV's null and eve
 package's foreign key is a relationship the profile states every value holds.
 """
 
+import itertools
 import json
 import re
 from typing import Any
@@ -129,7 +130,8 @@ def field(column: ContractColumn, table: ContractTable, notes: list[str]) -> dic
 def missing_values(table: ContractTable) -> list[str]:
     """The CSV's null first, as the importer reads it, then every token the profile read as null, sorted."""
     first = table.csv_null or ''
-    tokens = sorted({token for column in table.columns for token in column.missing_tokens} - {first})
+    held = set(itertools.chain.from_iterable(column.missing_tokens for column in table.columns))
+    tokens = sorted(held - {first})
     return [first, *tokens]
 
 

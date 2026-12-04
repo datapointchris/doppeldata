@@ -92,7 +92,9 @@ class Typing:
 
 def detected_columns(specs: Iterable[ColumnSpec], packs: list[EnabledPack]) -> dict[str, DetectedColumn]:
     """Each column detection reads, with the types `fits` lets it take. A column no type fits is left out."""
-    detectors = [(enabled.pack.name, detector) for enabled in packs for detector in enabled.pack.detectors]
+    detectors = []
+    for enabled in packs:
+        detectors += [(enabled.pack.name, detector) for detector in enabled.pack.detectors]
     detected = {}
     for spec in specs:
         words = name_words(spec.name)

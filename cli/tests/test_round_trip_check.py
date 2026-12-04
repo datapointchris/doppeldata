@@ -1,5 +1,6 @@
 """A generated dataset checked against its profile. It sits here because profiling needs polars and pyarrow, which the CLI declares."""
 
+import collections
 import copy
 import datetime as dt
 import json
@@ -42,9 +43,9 @@ def failures(report: sd.CheckReport) -> list[tuple[str, str | None]]:
 def tiered_regions(express: dict[str, int]) -> pa.Table:
     """600 rows of a tier and a region: the standard tier's regions fixed, and the express tier's as `express` counts them."""
     standard = {'north': 150, 'south': 90, 'east': 60}
-    rows = [('standard', region) for region, count in standard.items() for _ in range(count)]
-    rows += [('express', region) for region, count in express.items() for _ in range(count)]
-    return pa.table({'tier': [tier for tier, _ in rows], 'region': [region for _, region in rows]})
+    tiers = ['standard'] * sum(standard.values()) + ['express'] * sum(express.values())
+    regions = [*collections.Counter(standard).elements(), *collections.Counter(express).elements()]
+    return pa.table({'tier': tiers, 'region': regions})
 
 
 def test_data_generated_at_fewer_rows_than_its_source_passes_its_check_and_a_raised_null_rate_fails_it_by_name():

@@ -7,6 +7,7 @@ withholds from must hold nothing it withholds, and must meet each rule of its tr
 
 import dataclasses as dc
 import importlib.resources
+import itertools
 import json
 import os
 from collections.abc import Mapping
@@ -116,7 +117,7 @@ class ProfileFileCheck:
 
     @property
     def violations(self) -> list[Violation]:
-        found = [violation for check in self.tables for violation in check.violations]
+        found = list(itertools.chain.from_iterable(check.violations for check in self.tables))
         return found + (self.relationships.violations if self.relationships is not None else [])
 
     def to_json(self) -> str:

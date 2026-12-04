@@ -92,7 +92,9 @@ def relationships(backend: Backend, members: list[BundleMember], k_min: int) -> 
                     if measured:
                         found.append(Reference(child, columns, parent, keys, *measured))
     kept = one_way(found, members)
-    drawn = {(reference.child.name, column) for reference in kept for column in reference.columns}
+    drawn: set[tuple[str, str]] = set()
+    for reference in kept:
+        drawn |= {(reference.child.name, column) for column in reference.columns}
     for reference in kept:
         inherited = inherited_columns(backend, reference.child, reference.columns, reference.parent, reference.keys, k_min)
         if inherited:
@@ -145,7 +147,8 @@ def inherited_columns(
     and the parent column holds more than one value. Fewer than k_min disagreeing rows are written as none."""
     distinct = {column['name']: (column.get('distinct') or {}).get('approx_values') or 0 for column in parent.document.get('columns') or []}
     candidates = [spec for spec in parent.specs if spec.name not in keys and distinct.get(spec.name, 0) >= 2]
-    pairs = [(spec.name, held.name) for spec in child.specs if spec.name not in columns for held in candidates if held.kind is spec.kind]
+    unmatched = [spec for spec in child.specs if spec.name not in columns]
+    pairs = [(spec.name, held.name) for spec, held in itertools.product(unmatched, candidates) if held.kind is spec.kind]
     if not pairs:
         return []
     joined, equal = backend.inherited_counts(child.every_row, list(columns), parent.every_row, list(keys), pairs)

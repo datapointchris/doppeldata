@@ -2,6 +2,7 @@
 
 import dataclasses as dc
 import importlib.resources
+import itertools
 import json
 from typing import Any
 
@@ -60,7 +61,7 @@ def profile_definitions() -> dict[str, Any]:
 def enum_values(schema: dict[str, Any]) -> list[str]:
     """An enum's values. One whose values carry descriptions is published as a `oneOf`, of constants and of the undescribed rest."""
     branches = schema.get('oneOf', [schema])
-    return [value for branch in branches for value in (branch['enum'] if 'enum' in branch else [branch['const']])]
+    return list(itertools.chain.from_iterable(branch['enum'] if 'enum' in branch else [branch['const']] for branch in branches))
 
 
 def output_formats() -> list[str]:

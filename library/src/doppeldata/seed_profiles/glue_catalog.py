@@ -88,7 +88,8 @@ def glue_profile(
         partitions: list[list[str]] = []
         if described.get('PartitionKeys'):
             pages = client.get_paginator('get_partitions').paginate(**located, TableName=described['Name'], ExcludeColumnSchema=True)
-            partitions = [partition['Values'] for page in pages for partition in page['Partitions']]
+            for page in pages:
+                partitions += [partition['Values'] for partition in page['Partitions']]
     columns = len(described.get('StorageDescriptor', {}).get('Columns') or [])
     listed = counted(len(partitions), 'listed partition')
     log.info(f'{named}: {counted(columns, "column")} and {listed}, read through {client.meta.endpoint_url}')

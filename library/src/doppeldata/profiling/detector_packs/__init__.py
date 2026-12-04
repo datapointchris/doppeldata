@@ -16,6 +16,7 @@ import functools
 import hashlib
 import importlib
 import importlib.metadata
+import itertools
 import os
 import re
 from collections.abc import Callable
@@ -270,7 +271,8 @@ def shipped_types() -> frozenset[str]:
     A Safe Harbor type is matched by name, so one no shipped pack declares would promote no column. The packs import
     pyarrow, so this runs where packs are enabled rather than when the module is imported.
     """
-    types = frozenset(detector.type for name in BUILT_IN for detector in load(name).pack.detectors)
+    detectors = itertools.chain.from_iterable(load(name).pack.detectors for name in BUILT_IN)
+    types = frozenset(detector.type for detector in detectors)
     if undeclared := SAFE_HARBOR_TYPES - types:
         raise RuntimeError(f'SAFE_HARBOR_TYPES names types no shipped detector pack declares: {", ".join(sorted(undeclared))}')
     return types

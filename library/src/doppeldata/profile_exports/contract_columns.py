@@ -7,6 +7,7 @@ quality checks carry a share as a floor `STANDARD_ERRORS` standard errors below 
 """
 
 import dataclasses as dc
+import itertools
 import json
 import math
 import re
@@ -334,7 +335,7 @@ class ContractTable:
 
     def left_out(self) -> list[LeftOut]:
         """What a strict format leaves out of this table, and why."""
-        notes = [note for column in self.columns for note in column.left_out()]
+        notes = list(itertools.chain.from_iterable(column.left_out() for column in self.columns))
         for key in self.stated_keys():
             if not key.whole:
                 unique = f'{percent(key.uniqueness.value)} of rows hold uniquely{key.uniqueness.caveat()}'

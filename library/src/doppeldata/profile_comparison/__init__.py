@@ -6,6 +6,7 @@ the source profile's edges frozen, so histograms and value lists compare bin for
 
 import contextlib
 import dataclasses as dc
+import itertools
 import logging
 import os
 import warnings
@@ -383,7 +384,8 @@ def unreadable_refusal(scenario: Scenario | None, written: Manifest | None, data
     if isinstance(data, str | os.PathLike) and not os.fspath(data).startswith('s3://') and not Path(data).exists():
         return None
     entries = (scenario.to_plain().get('perturbations') or []) if scenario is not None else []
-    named_kinds = {kind for entry in entries if entry['op'] == 'malformed_rows' for kind in entry.get('kinds') or []}
+    malformed = [entry for entry in entries if entry['op'] == 'malformed_rows']
+    named_kinds = set(itertools.chain.from_iterable(entry.get('kinds') or [] for entry in malformed))
     data_format = format_of_data(data) if named_kinds else None
     named = unreadable(named_kinds, data_format) if data_format is not None else []
     return f'is checked under a scenario writing {" and ".join(named)} faults, {cannot}' if named else None
@@ -659,12 +661,18 @@ def measured(source: Document, observed: Document, thresholds: Thresholds, *, un
 
 def declared_types(packs: list[EnabledPack]) -> dict[str, str]:
     """The pack that declares each semantic type, by type."""
-    return {detector.type: each.pack.name for each in packs for detector in each.pack.detectors}
+    types: dict[str, str] = {}
+    for each in packs:
+        types.update({detector.type: each.pack.name for detector in each.pack.detectors})
+    return types
 
 
 def listed_types(packs: list[EnabledPack]) -> dict[str, str]:
     """The code list each semantic type is read from, by type, for the types a detector reads one for."""
-    return {detector.type: detector.code_list for each in packs for detector in each.pack.detectors if detector.code_list}
+    types: dict[str, str] = {}
+    for each in packs:
+        types.update({detector.type: detector.code_list for detector in each.pack.detectors if detector.code_list})
+    return types
 
 
 def reported(profile: Profile) -> ReportedProfile:

@@ -18,6 +18,7 @@ import dataclasses as dc
 import datetime as dt
 import functools
 import inspect
+import itertools
 import math
 import re
 import warnings
@@ -68,7 +69,7 @@ DEFAULT_PHYSICAL_TYPES = {
 }
 # The logical type of each Arrow type a seed draws, by the type's name ahead of its parameters, such as `decimal128`.
 LOGICAL_TYPES = {
-    **{f'{sign}int{bits}': 'integer' for sign in ('', 'u') for bits in (8, 16, 32, 64)},
+    **{f'{sign}int{bits}': 'integer' for sign, bits in itertools.product(('', 'u'), (8, 16, 32, 64))},
     'float': 'number',
     'double': 'number',
     'decimal128': 'number',

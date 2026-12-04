@@ -68,7 +68,7 @@ def lags(
     position = {column.name: index for index, column in enumerate(columns)}
     tried = [(base.name, child.name) for base, child in itertools.permutations(columns, 2) if base.spec.kind is child.spec.kind]
     ordered = {pair for pair, counts in zip(tried, backend.ordered_shares(sample, tried), strict=True) if is_ordered(*counts, least)}
-    epochs = {name: epoch_micros(held.column(name)) for pair in ordered for name in pair}
+    epochs = {name: epoch_micros(held.column(name)) for name in itertools.chain.from_iterable(ordered)}
     medians = {}
     for base, child in ordered:
         if (child, base) in ordered and position[base] > position[child]:
