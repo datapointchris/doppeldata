@@ -375,8 +375,17 @@ ManifestJsonOption = Annotated[
 ExportJsonOption = Annotated[
     bool, typer.Option('--json', help='Print each refusal as a line of JSON. The export prints in its own format.')
 ]
+# A counted flag takes no value, so its row shows no metavar and no default.
 VerboseOption = Annotated[
-    int, typer.Option('--verbose', '-v', count=True, help='Print each step on stderr, and with -vv each file and request.')
+    int,
+    typer.Option(
+        '--verbose',
+        '-v',
+        count=True,
+        metavar='',
+        show_default=False,
+        help='Print each step on stderr. Repeat it as -vv for each file and request too.',
+    ),
 ]
 QuietOption = Annotated[bool, typer.Option('--quiet', '-q', help='Print nothing on stderr but a refusal or a failure.')]
 AWS_PROFILE_HELP = (
