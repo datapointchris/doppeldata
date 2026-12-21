@@ -16,6 +16,8 @@ from doppeldata import _core
 from doppeldata import issue_codes
 from doppeldata.profile_format import GIVEN_LISTS
 from doppeldata.profile_format import PointerParts
+from doppeldata.profile_format import described_rows
+from doppeldata.profile_format import listed_section
 from doppeldata.profile_format import pointer
 from doppeldata.profile_format import quantile_level
 from doppeldata.published_schemas import published_enum
@@ -200,13 +202,6 @@ class RuleBreak:
     message: str
 
 
-def described_rows(table: dict[str, Any]) -> float | None:
-    """The rows a profile's statistics were computed over: the sample's, or the table's."""
-    sample = (table.get('generated') or {}).get('sample') or {}
-    rows = sample.get('rows_read') or (table.get('dataset') or {}).get('rows')
-    return float(rows) if rows is not None else None
-
-
 def column_literals(table: dict[str, Any]) -> Iterator[ColumnLiterals]:
     """Each column of the table, its nested fields after it, with the literal-bearing fields each holds."""
     described = described_rows(table)
@@ -347,11 +342,8 @@ def listed_values(column: dict[str, Any]) -> list[str] | None:
     """The values a column lists, written as text as a conditional table's keys are, or None where it lists none."""
     if (column.get('boolean') or {}).get('true_fraction') is not None:
         return ['true', 'false']
-    for section in ('string', 'numeric'):
-        listed = (column.get(section) or {}).get('top_values')
-        if listed:
-            return [str(item['value']) for item in listed]
-    return None
+    listing = listed_section(column)
+    return [str(item['value']) for item in listing[1]['top_values']] if listing else None
 
 
 def quantile_field(at: PointerParts, quantiles: dict[str, Any], held: float | None) -> LiteralField:
