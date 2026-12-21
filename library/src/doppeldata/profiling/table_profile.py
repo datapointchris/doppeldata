@@ -31,6 +31,7 @@ from doppeldata.privacy_policy.treatment_rules import REFUSED
 from doppeldata.privacy_policy.treatment_rules import ZIP_PREFIX
 from doppeldata.profile_format import DERIVED_FROM
 from doppeldata.profile_format import LARGEST_EXACT_INTEGER
+from doppeldata.profile_format import TEMPORAL_RATE_SETS
 from doppeldata.profile_format import TOOL
 from doppeldata.profile_format import described_rows
 from doppeldata.profile_format import generated_section
@@ -100,6 +101,7 @@ MOMENT_DIGITS = 6
 SHAPE_MOMENT_DECIMALS = 6
 # A fit's parameters can cancel, as a near-normal lognorm's loc and scale do, so they keep more digits than a moment.
 FIT_PARAMETER_DIGITS = 8
+STATISTIC_KINDS = {statistic.name: statistic.kinds for statistic in COLUMN_STATISTICS}
 TRIMMED_STATISTICS = frozenset({'trimmed_low', 'trimmed_high', 'length_trimmed_low', 'length_trimmed_high', 'distinct_days'})
 # Equal-depth bins carry a skewed column's shape in fewer bins than equal-width ones.
 HISTOGRAM_BINS = 32
@@ -1341,8 +1343,10 @@ def temporal_section(
             if isinstance(low, dt.datetime):
                 low, high = (value.replace(hour=0, minute=0, second=0, microsecond=0) for value in (low, high))
         section['extremes'] = {'low': low.isoformat(), 'high': high.isoformat(), 'granularity': granularity(spec, stat)}
-    for field, counts in (('month_fractions', 'month_counts'), ('weekday_fractions', 'weekday_counts'), ('hour_fractions', 'hour_counts')):
-        if spec.kind is ColumnKind.DATETIME or counts != 'hour_counts':
+    for field in TEMPORAL_RATE_SETS:
+        # Each share set is written from the count statistic of its unit, for the column kinds the catalog counts it on.
+        counts = field.removesuffix('_fractions') + '_counts'
+        if spec.kind in STATISTIC_KINDS[counts]:
             shares = floored_shares(stat(counts), k_min)
             if shares:
                 section[field] = shares

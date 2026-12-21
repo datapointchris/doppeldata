@@ -19,6 +19,7 @@ from typing import NamedTuple
 from doppeldata import _core
 from doppeldata.privacy_policy import applied_k_min
 from doppeldata.profile_format import LISTING_SECTIONS
+from doppeldata.profile_format import TEMPORAL_RATE_SETS
 from doppeldata.profile_format import UngenerableProfile
 from doppeldata.profile_format import described_rows
 from doppeldata.profile_format import engine_plan
@@ -29,7 +30,6 @@ from doppeldata.profile_format import recoded_values
 Document = dict[str, Any]
 Column = dict[str, Any]
 Shares = tuple[float, float]
-TEMPORAL_SHARES = ('month_fractions', 'weekday_fractions', 'hour_fractions')
 
 
 class Bound(enum.Enum):
@@ -291,9 +291,9 @@ def total_variation(source: Document, observed: Document) -> Iterator[Measuremen
 
 def column_variation(source: Column, observed: Column, inverse_values: float, folded: float) -> Compared | Unmeasured | None:
     a, b = source.get('temporal') or {}, observed.get('temporal') or {}
-    if any(a.get(shares) for shares in TEMPORAL_SHARES):
+    if any(a.get(shares) for shares in TEMPORAL_RATE_SETS):
         distances = []
-        for shares in TEMPORAL_SHARES:
+        for shares in TEMPORAL_RATE_SETS:
             if a.get(shares) and b.get(shares):
                 stated = dict(enumerate(a[shares]))
                 distances.append(beyond_sampling(share_distance(stated, dict(enumerate(b[shares]))), stated, inverse_values))

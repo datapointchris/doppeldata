@@ -15,6 +15,7 @@ from typing import Any
 from doppeldata import _core
 from doppeldata import issue_codes
 from doppeldata.profile_format import GIVEN_LISTS
+from doppeldata.profile_format import TEMPORAL_RATE_SETS
 from doppeldata.profile_format import PointerParts
 from doppeldata.profile_format import described_rows
 from doppeldata.profile_format import listed_section
@@ -23,7 +24,6 @@ from doppeldata.profile_format import quantile_level
 from doppeldata.published_schemas import published_enum
 from doppeldata.published_schemas import published_fields
 
-CALENDAR_SHARES = ('month_fractions', 'weekday_fractions', 'hour_fractions')
 TRIMMED_K = 'trimmed_k'
 DIGIT_BOUNDS = 'digit_bounds'
 EXACT = 'exact'
@@ -127,12 +127,8 @@ FIELD_KINDS: dict[str, dict[str, FieldKind | None]] = {
     )
     | {'top_values': FieldKind.TOP_VALUES, 'prefixes': FieldKind.PREFIXES, 'shapes': FieldKind.SHAPES, 'pattern': FieldKind.PATTERN},
     'TemporalStats': dict.fromkeys(('format', 'gap_fraction', 'timezone'))
-    | {
-        'extremes': FieldKind.TEMPORAL_EXTREMES,
-        'month_fractions': FieldKind.CALENDAR_SHARES,
-        'weekday_fractions': FieldKind.CALENDAR_SHARES,
-        'hour_fractions': FieldKind.CALENDAR_SHARES,
-    },
+    | {'extremes': FieldKind.TEMPORAL_EXTREMES}
+    | dict.fromkeys(TEMPORAL_RATE_SETS, FieldKind.CALENDAR_SHARES),
     # A key, a correlation and a dependency name columns, and a repeated row's share is written as 0 under k_min rows.
     'Dataset': dict.fromkeys(('rows', 'duplicate_row_fraction', 'keys', 'correlations', 'correlation_ratios'))
     | {
@@ -302,7 +298,7 @@ def literal_fields(
     stored = [end for end in ('low', 'high') if temporal_extremes.get(end) is not None]
     if stored:
         yield LiteralField((*at, 'temporal', 'extremes'), FieldKind.TEMPORAL_EXTREMES, len(stored))
-    for name in CALENDAR_SHARES:
+    for name in TEMPORAL_RATE_SETS:
         if temporal.get(name):
             cells = tuple(Cell((*at, 'temporal', name, index), share(rate, held), True) for index, rate in enumerate(temporal[name]))
             yield LiteralField((*at, 'temporal', name), FieldKind.CALENDAR_SHARES, sum(1 for rate in temporal[name] if rate), cells)
