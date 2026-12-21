@@ -217,8 +217,9 @@ Each op's draws come from `stream_key(table, id, "perturbation.<draw>")`, and a 
 from a column's sampler comes from that sampler on the table `"<table>\0perturbation <id>"`. So
 inserting a perturbation leaves every other one's rows unchanged, compared by Arrow value.
 
-- **The id defaults to `<op>:<column, or table>:<n>`.** n counts earlier entries of that op and
-  column. So inserting a `noise` moves no `missingness`, while a second `hot_keys` on one column
+- **The id defaults to `<op>:<subject>:<n>`.** The subject is the op's column, the two columns
+  of a `swapped_values` joined by a comma, or `table`. n counts earlier entries of that op and
+  subject. So inserting a `noise` moves no `missingness`, while a second `hot_keys` on one column
   numbers after the first. An entry that must stay put under any edit names its own `id`.
 - **Two entries sharing an id are refused** as `E-SCENARIO-104`, because they would
   share a stream.

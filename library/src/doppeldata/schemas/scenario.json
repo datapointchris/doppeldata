@@ -73,7 +73,7 @@
       }
     },
     "Perturbation": {
-      "description": "One fault, named by `op`. `id` keys its random stream, and defaults to\n`<op>:<column or \"table\">:<n>`, where n counts earlier entries of the same op and column.",
+      "description": "One fault, named by `op`.",
       "oneOf": [
         {
           "description": "`fraction` of rows take one of `keys` values: the column's most frequent ones, or values its own\nsampler draws where it lists none.",
@@ -84,6 +84,7 @@
               "const": "hot_keys"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -118,6 +119,7 @@
               "const": "duplicates"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -150,6 +152,7 @@
               "const": "late_arrival"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -190,6 +193,7 @@
               "const": "missingness"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -229,6 +233,7 @@
               "const": "out_of_range"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -275,6 +280,7 @@
               "const": "swapped_values"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -308,6 +314,7 @@
               "const": "categorical_shift"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -339,6 +346,7 @@
               "const": "noise"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -373,6 +381,7 @@
               "const": "scaling"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -406,6 +415,7 @@
               "const": "broken_characters"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -434,6 +444,7 @@
               "const": "outliers"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -468,6 +479,7 @@
               "const": "schema_drift"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -529,6 +541,7 @@
               "const": "small_files"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -553,6 +566,7 @@
               "const": "partition_skew"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -584,6 +598,7 @@
               "const": "malformed_rows"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"
@@ -635,6 +650,7 @@
               "const": "cdc"
             },
             "id": {
+              "description": "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.",
               "type": [
                 "string",
                 "null"

@@ -12,8 +12,6 @@ from doppeldata.scenario_format import Scenario
 from doppeldata.scenario_format import op_schemas
 from doppeldata.scenario_format import scenario_schema
 
-ID_PARAMETER = "Keys the op's random stream. Defaults to <op>:<column, or table>:<n>, n counting earlier entries of that op and column."
-
 
 def one_line(schema: dict[str, Any]) -> str:
     """A schema's description on one line."""
@@ -97,7 +95,7 @@ def scenario_reference(name: str) -> OpReference | ShippedScenario:
         raise InvalidArgument(issue_codes.UNKNOWN_OP, message, field='name', value=name, valid=known)
     required = branch.get('required', ())
     parameters = [
-        OpParameter(key, key in required, parameter_type(schema), ID_PARAMETER if key == 'id' else one_line(schema))
+        OpParameter(key, key in required, parameter_type(schema), one_line(schema))
         for key, schema in branch['properties'].items()
         if key != 'op'
     ]

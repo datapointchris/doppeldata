@@ -88,8 +88,12 @@ impl JsonSchema for ProfilePatch {
     }
 }
 
-/// One fault, named by `op`. `id` keys its random stream, and defaults to
-/// `<op>:<column or "table">:<n>`, where n counts earlier entries of the same op and column.
+/// What every op's `id` holds, as the scenario schema states it. `resolved_ids` builds the default
+/// from `op_name` and `id_subject`.
+const OP_ID: &str = "Keys the op's random stream. Defaults to `<op>:<subject>:<n>`. The subject is the op's column, \
+                     its two columns joined by a comma, or `table`. n counts earlier entries of the same op and subject.";
+
+/// One fault, named by `op`.
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema, strum::EnumDiscriminants)]
 #[serde(tag = "op", rename_all = "snake_case")]
 #[strum_discriminants(
@@ -124,6 +128,7 @@ pub enum Perturbation {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Cdc {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub style: CdcStyle,
     /// The schema in the `<schema>/<table>/` prefix every file is written under.
@@ -347,6 +352,7 @@ impl From<FaultKind> for ListedFault {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MalformedRows {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     /// The share of rows given a row fault, each kind named equally often.
     pub fraction: Option<Rate>,
@@ -493,6 +499,7 @@ impl FaultKind {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HotKeys {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     #[schemars(range(min = 1))]
@@ -505,6 +512,7 @@ pub struct HotKeys {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Duplicates {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub fraction: Rate,
     #[serde(default)]
@@ -532,6 +540,7 @@ pub enum DuplicateScope {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LateArrival {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     /// The event time.
     pub column: String,
@@ -565,6 +574,7 @@ pub enum SpreadFamily {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Missingness {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     pub mechanism: Mechanism,
@@ -591,6 +601,7 @@ pub enum Mechanism {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OutOfRange {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     pub fraction: Rate,
@@ -610,6 +621,7 @@ pub enum Side {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SwappedValues {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub columns: [String; 2],
     pub fraction: Rate,
@@ -620,6 +632,7 @@ pub struct SwappedValues {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CategoricalShift {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     pub to_fractions: BTreeMap<String, Rate>,
@@ -629,6 +642,7 @@ pub struct CategoricalShift {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Noise {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     pub fraction: Rate,
@@ -640,6 +654,7 @@ pub struct Noise {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scaling {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     pub fraction: Rate,
@@ -651,6 +666,7 @@ pub struct Scaling {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BrokenCharacters {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     pub fraction: Rate,
@@ -662,6 +678,7 @@ pub struct BrokenCharacters {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Outliers {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     pub fraction: Rate,
@@ -674,6 +691,7 @@ pub struct Outliers {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaDrift {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub after_fraction: Rate,
     /// Columns that appear, generated from their type alone.
@@ -706,6 +724,7 @@ pub struct AddedColumn {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SmallFiles {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub file_rows: RowsSpread,
 }
@@ -727,6 +746,7 @@ pub struct RowsSpread {
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PartitionSkew {
+    #[schemars(description = OP_ID)]
     pub id: Option<String>,
     pub column: String,
     pub value_fractions: BTreeMap<String, Rate>,
