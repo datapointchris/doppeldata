@@ -5,11 +5,11 @@ import pyarrow.compute as pc
 import pytest
 from doppeldata import Profile
 from doppeldata import generate
+from doppeldata.profiling import delimited_dialect
 from doppeldata_cli.main import app
 from typer.testing import CliRunner
 
-# A quoted comma, a stray quote, a short row, a long row, and an amount and a date that do not parse, which DuckDB's sniffer
-# misreads.
+# A quoted comma, a stray quote, a short row, a long row, and an amount and a date that do not parse.
 MESSY_CSV = """id|name|amount|dt|flag
 1|"Smith, J"|10.5|2024-01-03|true
 2|Lee|11.25|2024-01-04|false
@@ -34,7 +34,9 @@ def profiled(tmp_path, name, text):
     return Profile.load(out)
 
 
-def test_a_messy_csv_records_clevercsvs_dialect_where_duckdb_disagrees_and_its_malformed_rows_by_type(tmp_path):
+def test_a_messy_csv_records_clevercsvs_dialect_where_the_sniffers_disagree_and_its_malformed_rows_by_type(tmp_path, monkeypatch):
+    # DuckDB's sniffer is stubbed to read commas, so the disagreement is this test's own, whatever DuckDB makes of the file.
+    monkeypatch.setattr(delimited_dialect, 'duckdb_dialect', lambda path, encoding, config: (',', '"', ''))
     csv = profiled(tmp_path, 'messy.csv', MESSY_CSV).to_plain()['source']['csv']
 
     assert csv['writer']['delimiter'] == '|'
