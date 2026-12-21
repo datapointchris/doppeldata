@@ -142,7 +142,7 @@ $ doppeldata data check orders promo/ --scenario promo-week.scenario.yaml
   $ doppeldata data check orders promo/
   doppeldata: E-SCENARIO-015: promo/ cannot be checked with no scenario:
     /: promo/ was written under scenario promo-week (sha256:…); check it under that scenario [E-SCENARIO-015]
-    hint: check it under the scenario its manifest names
+    hint: rerun with --scenario promo-week.scenario.yaml
   ```
 
 ## Several scenarios compose in order

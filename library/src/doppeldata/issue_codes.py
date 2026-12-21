@@ -283,7 +283,7 @@ DATA_HAS_SCENARIO = declare(
     'E-SCENARIO-015',
     'data a scenario bent was checked with no scenario',
     exit_code=2,
-    hint='check it under the scenario its manifest names',
+    hint='rerun with --scenario naming each scenario its manifest records',
 )
 SCENARIO_DIFFERS_FROM_DATA = declare(
     'E-SCENARIO-016', 'a check names another scenario than the one its data was written under', exit_code=2

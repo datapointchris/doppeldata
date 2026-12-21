@@ -52,6 +52,7 @@ from doppeldata.profiling import relationship_counts
 from doppeldata.profiling.backend import CsvDialect
 from doppeldata.scenario_format import InvalidScenario
 from doppeldata.scenario_format import Scenario
+from doppeldata.scenario_format import rerun_hint
 
 # The metrics comparing which values a column holds, which a relationship drawing the column decides by its parent's
 # keys, dealing each count to a parent at random. Its null share and distinct values it keeps.
@@ -135,7 +136,8 @@ def refuse_other_scenarios(record: dict[str, Any] | None, scenarios_sha256: str 
     held = written.document.get('scenario') or {}
     wrote = f'scenario {held.get("name")} ({recorded})' if recorded is not None else 'no scenario'
     if record is None:
-        issue = Issue(issue_codes.DATA_HAS_SCENARIO, None, f'{data} was written under {wrote}; check it under that scenario', recorded)
+        message = f'{data} was written under {wrote}; check it under that scenario'
+        issue = Issue(issue_codes.DATA_HAS_SCENARIO, None, message, recorded, hint=rerun_hint(held))
         raise InvalidScenario(data, [issue], refusal='cannot be checked with no scenario')
     message = f'{data} was written under {wrote}, and {record["name"]} is {scenarios_sha256}; check it under the scenarios that wrote it'
     issue = Issue(issue_codes.SCENARIO_DIFFERS_FROM_DATA, None, message, scenarios_sha256)

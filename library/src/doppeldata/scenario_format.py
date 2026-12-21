@@ -15,6 +15,7 @@ import io
 import itertools
 import json
 import os
+import shlex
 from collections.abc import Iterator
 from collections.abc import Sequence
 from pathlib import Path
@@ -476,7 +477,10 @@ def refuse_other_scenario(scenario: Scenario | None, written: 'Manifest', data: 
             return
     wrote = f'scenario {recorded.get("name")} ({recorded_sha256})' if recorded_sha256 is not None else 'no scenario'
     if scenario is None:
-        issue = Issue(issue_codes.DATA_HAS_SCENARIO, '', f'{data} was written under {wrote}; check it under that scenario', recorded_sha256)
+        message = f'{data} was written under {wrote}; check it under that scenario'
+        # A bundle's record names every table's scenarios, and a flag naming another table's would be refused here.
+        hint = rerun_hint(recorded) if table is None else None
+        issue = Issue(issue_codes.DATA_HAS_SCENARIO, '', message, recorded_sha256, hint=hint)
         raise InvalidScenario(data, [issue], refusal='cannot be checked with no scenario')
     message = f'{data} was written under {wrote}, and {scenario.name} is {scenario.sha256}; check it under the scenario that wrote it'
     issue = Issue(issue_codes.SCENARIO_DIFFERS_FROM_DATA, '', message, scenario.sha256)
@@ -494,3 +498,16 @@ def manifest_record(scenario: Scenario) -> dict[str, Any]:
             for member in scenario.members
         ]
     return record
+
+
+def rerun_hint(record: dict[str, Any]) -> str | None:
+    """`rerun with` the --scenario flags that name the scenario a manifest's `record` holds, one for each member of a
+    composition in order: the file a member was read from, else its example's name. None where a member is neither, such as
+    a scenario built in Python, because no flag names it."""
+    flags = []
+    for member in record.get('composed_of') or [record]:
+        named = member.get('path') or (member.get('name') if member.get('name') in example_scenarios.example_names() else None)
+        if named is None:
+            return None
+        flags.append(f'--scenario {shlex.quote(named)}')
+    return f'rerun with {" ".join(flags)}'
