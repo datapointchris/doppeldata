@@ -25,6 +25,7 @@ from doppeldata.issue_codes import Issue
 from doppeldata.profile_format import Bundle
 from doppeldata.profile_format import InvalidProfile
 from doppeldata.profile_format import Profile
+from doppeldata.profile_format import bundle_read_from
 from doppeldata.profile_format import read_document
 from doppeldata.seed_profiles.schema_classes import LIBRARIES
 from doppeldata.seed_profiles.schema_classes import schema_class_profile
@@ -86,9 +87,10 @@ ProfileSource = (
 DOCUMENT_SUFFIXES = ('.yaml', '.yml', '.json')
 
 
-def bundle_from(source: Any) -> Bundle | None:
+def bundle_or_table(source: Any) -> Bundle | Profile | None:
     """The bundle `source` names: a Bundle, a bundle file, a directory holding `bundle.yaml`, or an example bundle's name.
-    None for any other source, which names one table."""
+    Else the table profile a YAML or JSON `source` file holds, built from the one parse that told it from a bundle. None
+    for any other source, which names one table that `file_profile` reads."""
     if isinstance(source, Bundle):
         return source
     if not isinstance(source, str | os.PathLike):
@@ -99,9 +101,10 @@ def bundle_from(source: Any) -> Bundle | None:
     if bundled is not None:
         return Bundle.example(bundled)
     path = Path(source)
-    if path.is_file() and path.suffix.lower() in DOCUMENT_SUFFIXES and is_bundle_document(read_document(path)):
-        return Bundle.load(path)
-    return None
+    if not (path.is_file() and path.suffix.lower() in DOCUMENT_SUFFIXES):
+        return None
+    document = read_document(path)
+    return bundle_read_from(document, path) if is_bundle_document(document) else file_profile(source, document)
 
 
 @contextlib.contextmanager
@@ -126,22 +129,22 @@ def profile_or_bundle(source: Profile | Bundle | str | os.PathLike[str], field: 
     if isinstance(source, Profile | Bundle):
         return source
     with read_as(field):
-        bundle = bundle_from(source)
-        return bundle if bundle is not None else file_profile(source)
+        found = bundle_or_table(source)
+        return found if found is not None else file_profile(source)
 
 
 def profile_or_columns(profile: str | os.PathLike[str] | None, columns: Sequence[str] | None) -> str | os.PathLike[str] | Profile | Bundle:
     """What a caller naming a profile, or the column names to expand into one, generates from. A `profile` naming a bundle
-    gives the Bundle, and any other is returned as given, so a data file's write is read where it is generated. Else each
-    column is drawn by the fake its name hints. Both or neither is refused at `profile`, and each column name no fake draws
-    at `columns`."""
+    gives the Bundle, and a YAML or JSON file the table's Profile, so the file is parsed once. Any other is returned as
+    given, so a data file's write is read where it is generated. Else each column is drawn by the fake its name hints.
+    Both or neither is refused at `profile`, and each column name no fake draws at `columns`."""
     if (profile is None) == (columns is None):
         given = 'both were given' if profile is not None else 'neither was given'
         message = f'name a profile or the columns to expand into one, and {given}'
         raise InvalidArgument(issue_codes.PROFILE_OR_COLUMNS, message, field='profile')
     if profile is not None:
         with read_as('profile'):
-            return bundle_from(profile) or profile
+            return bundle_or_table(profile) or profile
     names = list(columns or ())
     issues = [
         Issue(issue_codes.NO_FAKE_FOR_NAME, 'columns', message, name, (), closest)

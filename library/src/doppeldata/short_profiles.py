@@ -39,6 +39,7 @@ from doppeldata.profile_format import InvalidProfile
 from doppeldata.profile_format import Profile
 from doppeldata.profile_format import pointer
 from doppeldata.profile_format import read_document
+from doppeldata.profile_format import table_read_from
 from doppeldata.profile_format import to_plain
 from doppeldata.profile_format import unknown_field
 
@@ -106,9 +107,14 @@ def is_bundle_document(document: Any) -> bool:
     return isinstance(document, dict) and document.get('kind') == 'bundle'
 
 
-def file_profile(source: str | os.PathLike[str]) -> Profile:
-    """A short or full YAML file's profile, the profile a Parquet or Arrow IPC file embeds, or the example `source` names."""
+def file_profile(source: str | os.PathLike[str], document: Any = None) -> Profile:
+    """A short or full YAML file's profile, the profile a Parquet or Arrow IPC file embeds, or the example `source` names.
+
+    `document` is what a YAML or JSON `source` holds, where the caller has already read it, so the file is parsed once.
+    """
     path = Path(source)
+    if document is not None:
+        return document_profile(document, path)
     bundled = bundle_named(source)
     if isinstance(bundled, Path):
         message = f'{path} holds a bundle, and this call takes one table; Bundle.load({os.fspath(path)!r}) reads it'
@@ -126,13 +132,19 @@ def file_profile(source: str | os.PathLike[str]) -> Profile:
     metadata = data_file_metadata(path)
     if metadata is not None:
         return data_file_profile(path, metadata)
-    document = to_plain(read_document(path))
-    if is_bundle_document(document):
+    return document_profile(read_document(path), path)
+
+
+def document_profile(document: Any, path: Path) -> Profile:
+    """The table profile a YAML or JSON file at `path` holds, given the `document` read from it: a full profile with its
+    comments kept, or a short one expanded. A bundle is refused, because the caller takes one table."""
+    plain = to_plain(document)
+    if is_bundle_document(plain):
         message = f'{path} is a bundle, and this call takes one table; Bundle.load({os.fspath(path)!r}) reads it'
         raise InvalidArgument(issue_codes.BUNDLE_GIVEN, message, field='profile', value=os.fspath(path))
-    if not is_short(document):
-        return Profile.load(path)
-    return validated(short_expanded(document, path), str(path))
+    if not is_short(plain):
+        return table_read_from(document, path)
+    return validated(short_expanded(plain, path), str(path))
 
 
 def is_short(document: Any) -> bool:

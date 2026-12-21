@@ -196,7 +196,7 @@ class SyntheticTables:
         from doppeldata.errors import PackagesMissing
         from doppeldata.errors import UnsupportedArgument
         from doppeldata.errors import uninstalled
-        from doppeldata.profile_sources import bundle_from
+        from doppeldata.profile_sources import bundle_or_table
         from doppeldata.profile_sources import profile_from
         from doppeldata.scenario_format import Scenario
         from doppeldata.scenario_format import composed
@@ -213,9 +213,8 @@ class SyntheticTables:
         if isinstance(profile, str):
             found = named_file(profile, config.getini(PROFILES_INI), profile_suffixes())
             profile = found if found is not None else profile
-        bundle = bundle_from(profile)
         used = self.seed if seed is None else seed
-        run = run_of(bundle if bundle is not None else profile, rows, used, scale)
+        run = run_of(bundle_or_table(profile) or profile, rows, used, scale)
         if isinstance(run, BundleRun) and overrides is not None:
             message = "overrides pin one table's columns, and a bundle holds several; ask synthetic for the table's profile"
             raise UnsupportedArgument(issue_codes.BUNDLE_GIVEN, message, field='overrides')
@@ -228,7 +227,7 @@ class SyntheticTables:
             key: tuple[Any, ...] = ('bundle', run.bundle.sha256, scenario_sha256, run.scale, used)
             generated = self.generated(tables, key, lambda: generate(run.bundle, seed=used, scenario=applied, scale=run.scale))
             return {name: self.converted(table, as_) for name, table in generated.items()}
-        table_profile = profile_from(profile)
+        table_profile = profile_from(run.profile)
         pinned = materialized(overrides)
         key = ('table', table_profile.sha256, scenario_sha256, rows, used, overrides_json(pinned))
         table = self.generated(tables, key, lambda: sample(table_profile, rows=rows, seed=used, scenario=applied, overrides=pinned))

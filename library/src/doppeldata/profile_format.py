@@ -678,18 +678,7 @@ class Profile:
     def load(cls, path: str | Path) -> 'Profile':
         """Read a YAML or JSON table profile, raising InvalidProfile when it does not validate."""
         path = Path(path)
-        profile = cls(read_document(path), path)
-        issues = profile.validate()
-        if not issues and profile.document.get('kind') != 'table':
-            tables = ', '.join(profile.document.get('tables') or {})
-            message = f"this file is a bundle of the tables {tables}; profile one table's folder for a table profile"
-            imported_from = (profile.document.get('generated') or {}).get('imported_from')
-            if imported_from:
-                message = f'this file is a bundle of the tables {tables} in {imported_from}; import one of them with --table, or table='
-            issues = [Issue(issue_codes.BUNDLE_GIVEN, '/kind', message, 'bundle')]
-        if issues:
-            raise InvalidProfile(str(path), issues)
-        return profile
+        return table_read_from(read_document(path), path)
 
     @classmethod
     def example(cls, name: str) -> 'Profile':
@@ -814,6 +803,23 @@ class Profile:
         self.path = target
 
 
+def table_read_from(document: Any, path: Path) -> Profile:
+    """The table profile `path` holds, given the `document` read from it, raising InvalidProfile when it does not validate.
+    A caller that has already parsed the file to tell a table from a bundle builds the profile from that one parse."""
+    profile = Profile(document, path)
+    issues = profile.validate()
+    if not issues and profile.document.get('kind') != 'table':
+        tables = ', '.join(profile.document.get('tables') or {})
+        message = f"this file is a bundle of the tables {tables}; profile one table's folder for a table profile"
+        imported_from = (profile.document.get('generated') or {}).get('imported_from')
+        if imported_from:
+            message = f'this file is a bundle of the tables {tables} in {imported_from}; import one of them with --table, or table='
+        issues = [Issue(issue_codes.BUNDLE_GIVEN, '/kind', message, 'bundle')]
+    if issues:
+        raise InvalidProfile(str(path), issues)
+    return profile
+
+
 @dc.dataclass(frozen=True)
 class StatedRelationship:
     """A relationship a bundle states, with the child table and columns its `from` names, and the parent's its `to` does."""
@@ -850,27 +856,7 @@ class Bundle:
         """
         path = Path(path)
         index = path / BUNDLE_INDEX if path.is_dir() else path
-        document = read_document(index)
-        issues = check(to_plain(document))
-        if not issues and document.get('kind') != 'bundle':
-            issues = [Issue(issue_codes.TABLE_NOT_BUNDLE, '/kind', 'this file is a table profile, which Profile.load reads', 'table')]
-        if issues:
-            raise InvalidProfile(str(index), issues)
-        tables = {}
-        for name, entry in document['tables'].items():
-            if not isinstance(entry, str):
-                tables[name] = Profile(entry)
-                continue
-            member = index.parent / entry
-            if not member.is_file():
-                missing = Issue(issue_codes.TABLE_FILE_MISSING, pointer(('tables', name)), f'{entry} does not exist', entry)
-                raise InvalidProfile(str(index), [missing])
-            table = Profile.load(member)
-            if table.document['name'] != name:
-                message = f'{entry} is named {table.document["name"]!r}, and the bundle names it {name!r}'
-                raise InvalidProfile(str(index), [Issue(issue_codes.TABLE_NAME_MISMATCH, pointer(('tables', name)), message)])
-            tables[name] = table
-        return cls(document, index, tables)
+        return bundle_read_from(read_document(index), index)
 
     @classmethod
     def example(cls, name: str) -> 'Bundle':
@@ -939,3 +925,28 @@ class Bundle:
     @property
     def sha256(self) -> str:
         return sha256_of(self.canonical())
+
+
+def bundle_read_from(document: Any, index: Path) -> Bundle:
+    """The bundle `index` holds, given the `document` read from it, with every table it names, raising InvalidProfile when
+    any of them does not validate. A caller that has already parsed the file builds the bundle from that one parse."""
+    issues = check(to_plain(document))
+    if not issues and document.get('kind') != 'bundle':
+        issues = [Issue(issue_codes.TABLE_NOT_BUNDLE, '/kind', 'this file is a table profile, which Profile.load reads', 'table')]
+    if issues:
+        raise InvalidProfile(str(index), issues)
+    tables = {}
+    for name, entry in document['tables'].items():
+        if not isinstance(entry, str):
+            tables[name] = Profile(entry)
+            continue
+        member = index.parent / entry
+        if not member.is_file():
+            missing = Issue(issue_codes.TABLE_FILE_MISSING, pointer(('tables', name)), f'{entry} does not exist', entry)
+            raise InvalidProfile(str(index), [missing])
+        table = Profile.load(member)
+        if table.document['name'] != name:
+            message = f'{entry} is named {table.document["name"]!r}, and the bundle names it {name!r}'
+            raise InvalidProfile(str(index), [Issue(issue_codes.TABLE_NAME_MISMATCH, pointer(('tables', name)), message)])
+        tables[name] = table
+    return Bundle(document, index, tables)
