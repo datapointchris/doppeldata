@@ -5,8 +5,10 @@ import itertools
 import json
 import logging
 import math
+import shutil
 import signal
 import sys
+import textwrap
 import warnings
 from collections.abc import Iterator
 from collections.abc import Sequence
@@ -401,8 +403,10 @@ ProfilingAwsProfileOption = Annotated[
         help=f"{AWS_PROFILE_HELP} --engine spark refuses it, because Spark reads S3 with its session's own credentials.",
     ),
 ]
-# capabilities show wraps each list at this width, and never inside an item.
-LISTED_WIDTH = 120
+# The width a listing wraps at where no terminal reports one, as when the output is piped.
+FALLBACK_COLUMNS = 80
+# The fewest columns a wrapped description is given, however wide the names beside it.
+LEAST_DESCRIPTION_COLUMNS = 24
 PROFILE_HELP = (
     'A profile file, a short YAML of rows and columns, a Parquet or Arrow file written with --embed-profile, '
     'a bundle of related tables as a directory holding bundle.yaml or a kind: bundle file, or an example name as profile '
@@ -1427,10 +1431,25 @@ def scenario_list(as_json: JsonOption = False) -> None:
         return
     listed = itertools.chain.from_iterable(sections.values())
     width = max((len(row['name']) for row in listed), default=0)
+    columns = terminal_columns()
     lines: list[str] = []
     for title, rows in sections.items():
-        lines += [*([''] if lines else []), title, *(f'  {row["name"]:<{width}}  {row["description"]}' for row in rows)]
+        lines += [*([''] if lines else []), title, *(named_row(f'  {row["name"]:<{width}}  ', row['description'], columns) for row in rows)]
     typer.echo('\n'.join(lines))
+
+
+def terminal_columns() -> int:
+    """The width the terminal reports, or FALLBACK_COLUMNS where none does."""
+    return shutil.get_terminal_size((FALLBACK_COLUMNS, 24)).columns
+
+
+def named_row(name: str, description: str, columns: int) -> str:
+    """`name`, padded to its column, then `description` wrapped to end by `columns`, each further line starting under the
+    description's first, so the name column stays clear."""
+    lines = textwrap.wrap(description, max(columns - len(name), LEAST_DESCRIPTION_COLUMNS), break_on_hyphens=False)
+    if not lines:
+        return name.rstrip()
+    return '\n'.join([name + lines[0], *(' ' * len(name) + line for line in lines[1:])])
 
 
 @scenario_app.command(
@@ -1554,8 +1573,9 @@ def capabilities_show(ctx: typer.Context, as_json: JsonOption = False) -> None:
         print_json(held)
         return
     width = max(len(' '.join(command['path'])) for command in held['commands'])
+    columns = terminal_columns()
     for command in held['commands']:
-        typer.echo(f'doppeldata {" ".join(command["path"]):<{width}}  {command["summary"] or ""}')
+        typer.echo(named_row(f'doppeldata {" ".join(command["path"]):<{width}}  ', command['summary'] or '', columns))
 
     def only_in(row: dict[str, Any], key: str) -> str:
         return row[key] if len(row['formats']) == len(held['formats']) else f'{row[key]} ({", ".join(row["formats"])})'
@@ -1573,17 +1593,19 @@ def capabilities_show(ctx: typer.Context, as_json: JsonOption = False) -> None:
         'schemas': held['schemas'],
     }
     label = max(map(len, sections)) + 2
+    # Each list wraps at the terminal's width, and never inside an item.
     for name, values in sections.items():
         lines = [f'{name:<{label}}']
         for at, value in enumerate(values):
             item = value + (',' if at < len(values) - 1 else '')
-            if len(lines[-1]) > label and len(lines[-1]) + 1 + len(item) > LISTED_WIDTH:
+            if len(lines[-1]) > label and len(lines[-1]) + 1 + len(item) > columns:
                 lines.append(' ' * label)
             lines[-1] += item if len(lines[-1]) == label else f' {item}'
         typer.echo('\n'.join(lines))
-    typer.echo(
-        f'{counted(len(held["issue_codes"]), "issue code")}, each with its exit status and hint: doppeldata capabilities show --json'
-    )
+    codes = f'{counted(len(held["issue_codes"]), "issue code")}, each with its exit status and hint:'
+    command = 'doppeldata capabilities show --json'
+    # The command moves to a line of its own rather than wrapping, so it copies whole.
+    typer.echo(f'{codes} {command}' if len(codes) + 1 + len(command) <= columns else f'{codes}\n  {command}')
 
 
 def installed_commit() -> str | None:
