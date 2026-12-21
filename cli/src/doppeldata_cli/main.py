@@ -429,14 +429,25 @@ RowsOption = Annotated[
         f'Defaults to the row count the profile records, {WRITTEN_WITH}.',
     ),
 ]
+LARGEST_SEED = 2**64 - 1
+
+
+def seed_in_range(seed: int | None) -> int | None:
+    """Refuse a seed the engine's 64-bit seed cannot hold. The bound is checked here rather than by a range type, whose
+    20-digit range would fill the help's flag column and squeeze every description beside it."""
+    if seed is not None and not 0 <= seed <= LARGEST_SEED:
+        raise typer.BadParameter(f'{seed} is not a whole number from 0 to 2^64-1', param_hint='--seed')
+    return seed
+
+
 SeedOption = Annotated[
     int | None,
     typer.Option(
         '--seed',
         metavar='S',
-        min=0,
-        max=2**64 - 1,
-        help=f'The seed. One profile, seed and row count give the same values anywhere. Defaults to 0, {WRITTEN_WITH}.',
+        callback=seed_in_range,
+        help='The seed, a whole number from 0 to 2^64-1. One profile, seed and row count give the same values anywhere. '
+        f'Defaults to 0, {WRITTEN_WITH}.',
     ),
 ]
 ScaleOption = Annotated[
