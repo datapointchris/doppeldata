@@ -10,6 +10,7 @@ use regex_syntax::ast::Ast;
 use regex_syntax::ast::RepetitionKind;
 use regex_syntax::ast::RepetitionRange;
 use regex_syntax::ast::parse::Parser;
+use strum::IntoEnumIterator;
 
 use super::text::EMAIL_DOMAINS;
 use super::text::HCPCS_LEVEL2_DIGITS;
@@ -172,8 +173,7 @@ fn provider_value_lengths(provider: Provider) -> Lengths {
 /// read from the lists and templates the provider draws from, so every value it draws holds
 /// between them. `icd10cm` counts the dot a profile's shapes may give it.
 pub fn provider_lengths() -> BTreeMap<String, (usize, usize)> {
-    Provider::ALL
-        .into_iter()
+    Provider::iter()
         .map(|provider| {
             let lengths = provider_value_lengths(provider);
             (provider.name(), (lengths.shortest, lengths.longest))
@@ -313,7 +313,7 @@ mod tests {
     fn every_value_a_provider_draws_holds_its_stated_lengths() {
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let stated = provider_lengths();
-        for provider in Provider::ALL {
+        for provider in Provider::iter() {
             let (shortest, longest) = stated[&provider.name()];
             for draw in 0..20_000 {
                 let mut value = String::new();

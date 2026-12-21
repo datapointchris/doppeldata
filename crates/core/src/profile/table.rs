@@ -1086,7 +1086,7 @@ pub struct GeneratorHint {
 }
 
 /// A source of realistic values. The names are doppeldata's, so a change of faker breaks no profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, strum::EnumIter)]
 #[serde(rename_all = "snake_case")]
 pub enum Provider {
     Email,
@@ -1122,37 +1122,6 @@ pub enum Provider {
 }
 
 impl Provider {
-    pub const ALL: [Self; 28] = [
-        Self::Email,
-        Self::FreeEmail,
-        Self::Username,
-        Self::Ipv4,
-        Self::Ipv6,
-        Self::MacAddress,
-        Self::UserAgent,
-        Self::Name,
-        Self::FirstName,
-        Self::LastName,
-        Self::PhoneNumber,
-        Self::CellNumber,
-        Self::Company,
-        Self::JobTitle,
-        Self::StreetAddress,
-        Self::StreetName,
-        Self::BuildingNumber,
-        Self::City,
-        Self::State,
-        Self::StateAbbr,
-        Self::ZipCode,
-        Self::PostCode,
-        Self::Country,
-        Self::CountryCode,
-        Self::CreditCard,
-        Self::Uuid,
-        Self::Icd10cm,
-        Self::HcpcsLevel2,
-    ];
-
     /// The name a profile gives the provider, such as `state_abbr`.
     pub fn name(self) -> String {
         match serde_json::to_value(self) {
