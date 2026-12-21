@@ -92,6 +92,8 @@ Three paths reach AWS outside `s3_access`, and these are the only ones:
   `CLIENT_CONFIG`, and classifies failures through `aws_access`.
 - **Polars** reads S3 with the credential provider `aws_sessions.polars_credentials` returns.
 - **`crates/writers`** uploads through `object_store`, with the settings `s3_store_settings` gives.
+  `WriteError::code` sorts its failures as `aws_access.unanswered` does, but for one case. A 5xx
+  or 429 on every retry reads as a store failure, because object_store does not export the status.
 
 ## Library code must run on Python 3.11
 

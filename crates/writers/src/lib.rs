@@ -25,6 +25,8 @@ use arrow_schema::ArrowError;
 use arrow_schema::DataType;
 use doppeldata_core::BlockOutOfRange;
 use doppeldata_core::issue_codes::IssueCode;
+use object_store::client::HttpError;
+use object_store::client::HttpErrorKind;
 
 pub use bundle::bundle_manifest;
 pub use bundle::check_bundle_regenerable;
@@ -169,6 +171,7 @@ impl WriteError {
             Self::Block(_) => &issue_codes::BLOCK_OUT_OF_RANGE,
             Self::Store(object_store::Error::Unauthenticated { .. }) => &issue_codes::NO_CREDENTIALS,
             Self::Store(object_store::Error::PermissionDenied { .. }) => &issue_codes::STORE_REFUSED,
+            Self::Store(error) if unanswered(error) => &issue_codes::NO_ANSWER,
             Self::Store(_) => &issue_codes::STORE,
             Self::Arrow(_) => &issue_codes::ARROW,
             Self::Parquet(_) => &issue_codes::PARQUET,
@@ -176,6 +179,24 @@ impl WriteError {
             Self::ClaimNotRemoved { .. } => &issue_codes::CLAIM_NOT_REMOVED,
         }
     }
+}
+
+/// Whether the store stopped answering: a connection or request that failed or timed out on every
+/// retry. The library's boto3 calls also count a 5xx or 429 on every attempt as no answer. Here
+/// that reads as `STORE`, because object_store keeps the status in its retry error, which it does
+/// not export.
+fn unanswered(error: &object_store::Error) -> bool {
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(current) = source {
+        if let Some(http) = current.downcast_ref::<HttpError>() {
+            return matches!(
+                http.kind(),
+                HttpErrorKind::Connect | HttpErrorKind::Request | HttpErrorKind::Timeout | HttpErrorKind::Interrupted
+            );
+        }
+        source = current.source();
+    }
+    false
 }
 
 /// `, because the two differ in <keys>`, or nothing where no key is named.

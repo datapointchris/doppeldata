@@ -27,7 +27,9 @@ encoding_rs = "0.8.42"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 futures = "0.3"
 # No store feature: the caller builds the store, so a consumer takes only the stores it names.
-object_store = "0.14.2"
+# cloud-base exports the HTTP error a store's retries end on, which tells a store that stopped
+# answering from one that answered with a failure.
+object_store = { version = "0.14.2", features = ["cloud-base"] }
 # parquet's own `object_store` feature stays off. The writers drive the sync ArrowWriter into their
 # own byte sink, which uploads through object_store, so the feature would buy nothing. It would also
 # pin the object_store parquet was built against, which need not be the one this crate takes.

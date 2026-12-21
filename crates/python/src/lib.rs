@@ -35,8 +35,6 @@ mod _core {
     use doppeldata_writers::WriteError;
     use doppeldata_writers::WriteFailure;
     use object_store::ObjectStore;
-    use object_store::client::HttpError;
-    use object_store::client::HttpErrorKind;
     use object_store::memory::InMemory;
 
     use pyo3::prelude::*;
@@ -1340,10 +1338,7 @@ mod _core {
         if let WriteError::Layout(LayoutError::Scenario { field, message, .. }) = &failure.error {
             return scenario_refused(py, scenario_source.unwrap_or("the scenario"), failure.error.code(), field, message);
         }
-        let code = match unanswered(&failure.error) {
-            true => &doppeldata_writers::issue_codes::NO_ANSWER,
-            false => failure.error.code(),
-        };
+        let code = failure.error.code();
         // Each file a regeneration found differing is an issue at the pointer to its record, its
         // path the value, under one headline.
         let differing: Vec<(String, String, String)> = match &failure.error {
@@ -1387,26 +1382,6 @@ mod _core {
                 .getattr(class)?
                 .call((code.code, message), Some(&kwargs))
         })
-    }
-
-    /// Whether the store stopped answering: a connection or request that failed or timed out on
-    /// every retry. A 5xx or 429 on every retry reads as ``store``, because object_store keeps
-    /// the status inside an error type it does not export.
-    fn unanswered(error: &WriteError) -> bool {
-        let WriteError::Store(error) = error else {
-            return false;
-        };
-        let mut source: Option<&(dyn std::error::Error + 'static)> = Some(error);
-        while let Some(current) = source {
-            if let Some(http) = current.downcast_ref::<HttpError>() {
-                return matches!(
-                    http.kind(),
-                    HttpErrorKind::Connect | HttpErrorKind::Request | HttpErrorKind::Timeout | HttpErrorKind::Interrupted
-                );
-            }
-            source = current.source();
-        }
-        false
     }
 
     /// The exception ``build`` makes, or the error building it raised.

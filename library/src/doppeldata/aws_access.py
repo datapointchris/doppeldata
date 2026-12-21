@@ -2,6 +2,10 @@
 
 S3 writes, S3 listings and the Glue Data Catalog each raise their own error, and ask this module which kind of failure
 they hold, so one outage gives one exit code whichever of them met it.
+
+The engine's own uploads fail as object_store errors, which the writers crate's `WriteError::code` sorts the same way.
+That code alone reads a 5xx or 429 on every attempt as a store failure rather than no answer. object_store keeps the
+status in a retry error it does not export.
 """
 
 import datetime as dt
