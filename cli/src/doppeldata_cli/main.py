@@ -721,14 +721,16 @@ def profile_create(
         ),
     ] = None,
     edges_from: Annotated[
-        Path | None,
+        str | None,
         typer.Option(
             '--edges-from',
-            metavar='FILE',
+            metavar='PROFILE',
             help=(
-                "Count each column against FILE's histogram edges and value list, writing the rows outside them as overflow. "
-                'Every correlation and conditional pair FILE states is stated again, however weak, where k_min allows. '
-                'FILE is returned unchanged when nothing it was made from has changed: the files, the settings, '
+                'An earlier profile of the same table: a profile file, a Parquet or Arrow file written with --embed-profile, '
+                "or an example name as profile list prints it. Count each column against PROFILE's histogram edges and value "
+                'list, writing the rows outside them as overflow. '
+                'Every correlation and conditional pair PROFILE states is stated again, however weak, where k_min allows. '
+                'PROFILE is returned unchanged when nothing it was made from has changed: the files, the settings, '
                 'the versions of the tools, readers and detector packs that made it, and the code lists it read.'
             ),
         ),

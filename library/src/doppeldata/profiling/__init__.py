@@ -165,7 +165,8 @@ def profile(
     default chain. A profile the AWS config lacks is refused before anything is read. Spark reads S3 with its session's
     own credentials, so `engine='spark'` takes no `aws_profile`.
 
-    `edges_from` is an earlier profile of the same table, or its file, so the source is profiled as one table without grouping.
+    `edges_from` is an earlier profile of the same table, its file, or an example's name, so the source is profiled as one
+    table without grouping.
     Where its source fingerprint matches the files listed now, and it was made by this doppeldata, scipy, detector
     packs, code lists and readers, such as DuckDB and CleverCSV, with the same engine, policy, `k_min` and sampling,
     it is returned unchanged, so a reviewer's edits survive a re-run. Otherwise an `EarlierProfileNotReused` names what
@@ -199,14 +200,15 @@ def refuse_spark_aws_profile(engine: str, aws_profile: str | None) -> None:
 
 
 def earlier_profile(edges_from: Profile | str | os.PathLike[str] | None) -> Profile | None:
-    """The earlier profile `edges_from` gives or names, refused at `edges_from` where its file cannot be read."""
+    """The earlier profile `edges_from` gives or names, read as every argument naming one table's profile is: a profile file,
+    a short YAML, a data file's embedded profile, or an example's name. A refusal names `edges_from`."""
     if edges_from is None or isinstance(edges_from, Profile):
         return edges_from
-    try:
-        return Profile.load(Path(edges_from))
-    except OSError as error:
-        message = f'{os.fspath(edges_from)} could not be read: {error.strerror or error}'
-        raise InvalidArgument(issue_codes.FILE_UNREADABLE, message, field='edges_from', value=os.fspath(edges_from)) from error
+    from doppeldata.profile_sources import read_as
+    from doppeldata.short_profiles import file_profile
+
+    with read_as('edges_from'):
+        return file_profile(edges_from)
 
 
 def profile_in_dialect(

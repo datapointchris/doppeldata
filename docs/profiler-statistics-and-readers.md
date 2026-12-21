@@ -153,7 +153,8 @@ parameters write two profiles, and those generate different tails.
 ## An earlier profile freezes the edges, or stands unchanged
 
 `profile(..., edges_from=earlier)` takes an earlier profile of the same table, and `profile create
---edges-from FILE` reads one.
+--edges-from PROFILE` reads one. It names it as any argument naming one table's profile does: a
+file, a data file's embedded profile, or an example's name.
 
 - **Where nothing it was made from has changed, the earlier profile is returned as it is.** Each
   `generated` field `GENERATED_FIELDS` in `doppeldata.profile_format` marks `derived_from`, such as
