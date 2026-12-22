@@ -9,26 +9,32 @@ wrong. Each dependence is a few parameters, so it costs a few operations a row.
 `profile create` writes the dependence it finds, and `data generate` draws what the profile
 states. [Read and edit how columns depend on each other](how-to/edit-dependent-columns.md) gives
 the commands. `data plan` names how each column is drawn. The committed fixture ends in columns of checkouts
-that state each kind, and these are its last lines:
+that state each kind. These are its last columns in the plan, with the padding narrowed. The fixture
+holds lists, which CSV cannot, so the command names Parquet:
 
 ```bash
-doppeldata data plan crates/core/tests/every-column-kind.profile.yaml --rows 1000000 --out generated/
+doppeldata data plan crates/core/tests/every-column-kind.profile.yaml --rows 1000000 --format parquet --out generated/
 ```
 
 ```text
-copula_amount  double             quantiles with linear tails, ranked with copula_items, copula_weight in a Gaussian copula
-copula_items   int64              3 top values, the rest from quantiles with linear tails, ranked with copula_amount, copula_weight in a Gaussian copula
-copula_weight  double             quantiles with linear tails, ranked with copula_amount, copula_items in a Gaussian copula, 0.05 null
-region         string             3 top values
-channel        string             its conditional table given region, else 3 top values, 0.02 null
-paid_amount    double             quantiles with linear tails, its quantiles given channel and zero rate given channel, its null rate given channel, 0.03 null
-region_code    string             looked up from region, else 3 top values
-order_date     date32[day]        uniform between the extremes
-ship_date      date32[day]        order_date plus a lag at 3 quantiles
-shipped_at     timestamp[s]       timestamp_uniform plus a lag at 2 quantiles
-quantity       int64              quantiles with linear tails
-unit_price     decimal128(10, 2)  quantiles with linear tails
-total          decimal128(12, 2)  the expression round(quantity * unit_price, 2)
+copula_amount        double             quantiles with linear tails, ranked with copula_items, copula_weight in a Gaussian copula
+copula_items         int64              3 top values, the rest from quantiles with linear tails, ranked with copula_amount, copula_weight in a Gaussian copula
+copula_weight        double             quantiles with linear tails, ranked with copula_amount, copula_items in a Gaussian copula, 0.05 null
+repaired_fee         double             3 top values, ranked with repaired_levy, repaired_surcharge in a Gaussian copula, its correlations repaired to a valid matrix fitted toward the stated Spearman values, its ties holding no copula at its Spearman with repaired_surcharge
+repaired_surcharge   double             3 top values, ranked with repaired_fee, repaired_levy in a Gaussian copula, its correlations repaired to a valid matrix fitted toward the stated Spearman values, its ties holding no copula at its Spearman with repaired_fee, repaired_levy
+repaired_levy        double             2 top values, the rest from quantiles with linear tails, ranked with repaired_fee, repaired_surcharge in a Gaussian copula, its correlations repaired to a valid matrix fitted toward the stated Spearman values, its ties holding no copula at its Spearman with repaired_surcharge, 0.12 null
+region               string             3 top values
+channel              string             its conditional table given region, else 3 top values, 0.02 null
+listed_float_given   double             2 top values
+drawn_given_a_float  string             its conditional table given listed_float_given, else 3 top values
+paid_amount          double             quantiles with linear tails, its quantiles given channel and zero rate given channel, its null rate given channel, 0.03 null
+region_code          string             looked up from region, else 3 top values
+order_date           date32[day]        uniform between the extremes
+ship_date            date32[day]        order_date plus a lag at 3 quantiles
+shipped_at           timestamp[s]       timestamp_uniform plus a lag at 2 quantiles
+quantity             int64              quantiles with linear tails
+unit_price           string             quantiles with linear tails, written as decimal text on 0.9700 of values and text of other types on the rest
+total                decimal128(12, 2)  the expression round(quantity * unit_price, 2)
 ```
 
 Each kind is a field a reviewer reads and edits like any other. The sections below show each one

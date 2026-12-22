@@ -235,27 +235,32 @@ table, naming its columns in `column` and `paired_with`.
   Every row would cost a sort of every row per ranked column on a large Spark output. The fits
   read a sample of `FIT_SAMPLE_ROWS` of those rows.
 
-300,000 rows generated from the committed fixture pass both:
+300,000 rows generated from the committed fixture pass both, in a row per copula group and per
+conditional table. The fixture holds lists, which CSV cannot, so the write names Parquet:
 
 ```bash
 profile=crates/core/tests/every-column-kind.profile.yaml
-doppeldata data generate $profile --rows 300000 --out generated/
+doppeldata data generate $profile --rows 300000 --format parquet --out generated/
 doppeldata data check $profile generated/ --json \
   | jq -c '.metrics[] | select(.metric == "correlation_worst_pair_change" or .metric == "conditional_kl")
            | {metric, column, paired_with, worst_given_value, value, passed}'
 ```
 
 ```json
-{"metric":"correlation_worst_pair_change","column":"copula_amount","paired_with":"copula_weight","worst_given_value":null,"value":0.0083,"passed":true}
+{"metric":"correlation_worst_pair_change","column":"copula_amount","paired_with":"copula_weight","worst_given_value":null,"value":0.0033,"passed":true}
+{"metric":"correlation_worst_pair_change","column":"repaired_surcharge","paired_with":"repaired_levy","worst_given_value":null,"value":0.0359,"passed":true}
 {"metric":"conditional_kl","column":"channel","paired_with":"region","worst_given_value":"north","value":0.0010055,"passed":true}
+{"metric":"conditional_kl","column":"top_values_with_indexed_other","paired_with":"flag","worst_given_value":"true","value":0.00000161354,"passed":true}
+{"metric":"conditional_kl","column":"drawn_given_a_float","paired_with":"listed_float_given","worst_given_value":"-1.0","value":0.0000153646,"passed":true}
+{"metric":"conditional_kl","column":"top_values_with_one_beyond_the_extremes","paired_with":"listed_float_given","worst_given_value":"-1.0","value":0.00000411754,"passed":true}
 ```
 
-Shuffling `channel` across those rows fails the second, and shuffling `copula_weight` fails the
-first:
+Shuffling `channel` across those rows, with Polars' `shuffle(seed=1)`, fails its `conditional_kl`.
+Shuffling `copula_weight` the same way fails its group's `correlation_worst_pair_change`:
 
 ```json
-{"metric":"conditional_kl","column":"channel","paired_with":"region","worst_given_value":"north","value":0.0882845,"passed":false}
-{"metric":"correlation_worst_pair_change","column":"copula_amount","paired_with":"copula_weight","worst_given_value":null,"value":0.407373,"passed":false}
+{"metric":"conditional_kl","column":"channel","paired_with":"region","worst_given_value":"north","value":0.0892744,"passed":false}
+{"metric":"correlation_worst_pair_change","column":"copula_amount","paired_with":"copula_weight","worst_given_value":null,"value":0.400634,"passed":false}
 ```
 
 *Rejected:* a row per pair for `correlation_worst_pair_change`. A copula holds its pairs through
