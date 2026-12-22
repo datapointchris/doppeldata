@@ -68,7 +68,7 @@ driver   commit ─── _faults.jsonl, _manifest.json, claim removed
 - **A failed Spark job stores a partial manifest recording no object.** The driver learns of a
   task's objects only when the whole job returns. `replace` then deletes every part the run stored,
   because each part's name carries the dataset's `identity8`.
-- **A failed job raises `WriteFailed` with the code and kind of the task's own `StoppedWrite`**,
+- **A failed job raises `WriteFailed` with the code of the task's own `StoppedWrite`**,
   such as `E-IO-201`. A task's error reaches the driver inside Spark's, as a marked line the
   driver reads. Any other failure, such as an executor on another build, is `E-WRITE-007`. The
   message names the cause and ends by saying to rerun with `replace=True`.

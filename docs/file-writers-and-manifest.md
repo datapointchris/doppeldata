@@ -116,9 +116,8 @@ thread only waits for them.
 - **A run that stored `_manifest.json` and then could not delete its claim fails with
   `ClaimNotRemoved`.** Its manifest is whole, so a caller tells it from a partial run without
   reading the store. An S3 policy that grants puts but not deletes reaches it.
-- **Each `WriteError` names its code and kind through `code()`.** The kind is `Refused` when the
-  call must change and nothing was written, and `Failed` otherwise. A caller maps the kind to its
-  own exit status.
+- **Each `WriteError` names its `IssueCode` through `code()`.** The code carries the exit status a
+  command ends on, and [issue-codes.md](issue-codes.md) says what each status means.
 - **A destination holding anything is refused unless `replace` is set.** With `replace`, every
   object must be a manifest or `_faults.jsonl` at the prefix, or a part whose name ends with the
   `identity8` and extension one of those manifests records. Under a `prefix` a manifest's `cdc`
