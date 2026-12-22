@@ -10,19 +10,25 @@ doppeldata data generate orders.profile.yaml --scenario hot-key --rows 50000 --s
 doppeldata data generate orders.profile.yaml --manifest first/_manifest.json --out again/
 
 doppeldata data generate orders --rows 100000 --seed 7 --scenario hot-key --embed-profile --out embedded/
-doppeldata data generate embedded/part-00000-a3f28bf0.parquet --embed-profile --out again-embedded/
+doppeldata data generate embedded/part-00000-*.parquet --embed-profile --out again-embedded/
 ```
 
 ```python
+from pathlib import Path
+
 import doppeldata as sd
 
 sd.write('orders.profile.yaml', 'first/', rows=50_000, seed=11, scenario=sd.Scenario.example('hot-key'))
 manifest = sd.regenerate('orders.profile.yaml', 'first/_manifest.json', 'again/')   # the fresh manifest
 
 sd.write('orders', 'embedded/', rows=100_000, seed=7, embed_profile=True)
-profile = sd.Profile.from_data_file('embedded/part-00000-a3f28bf0.parquet')
-table = sd.generate('embedded/part-00000-a3f28bf0.parquet')   # its seed and rows, as written
+file = next(Path('embedded').glob('part-00000-*.parquet'))
+profile = sd.Profile.from_data_file(file)
+table = sd.generate(file)   # its seed and rows, as written
 ```
+
+A file's name ends in the first eight hex digits of its dataset's SHA-256. A release that moves the
+values moves that name too, so the commands match it with `*`.
 
 ## `--manifest` writes the dataset again and compares every file with its record
 
@@ -124,8 +130,8 @@ names the one a dataset was made at.
 ## `--embed-profile` makes each file regenerate its own dataset
 
 ```text
-$ doppeldata data generate embedded/part-00000-a3f28bf0.parquet --embed-profile --out again-embedded/
-doppeldata: seed 7, 100,000 rows, scenario hot-key, as embedded/part-00000-a3f28bf0.parquet was written
+$ doppeldata data generate embedded/part-00000-*.parquet --embed-profile --out again-embedded/
+doppeldata: seed 7, 100,000 rows, scenario hot-key, as embedded/part-00000-….parquet was written
 wrote 100,000 rows as parquet in 1 file, 2.2 MB, in 0.10 s on 16 threads: 0.99M rows/s
 again-embedded/_manifest.json names dataset sha256:…
 ```
@@ -150,7 +156,7 @@ again-embedded/_manifest.json names dataset sha256:…
   canonical JSON:
 
   ```text
-  $ doppeldata profile expand embedded/part-00000-a3f28bf0.parquet --out expanded.profile.yaml
+  $ doppeldata profile expand embedded/part-00000-*.parquet --out expanded.profile.yaml
   $ head -5 expanded.profile.yaml
   kind: table
   name: orders
