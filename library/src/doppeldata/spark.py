@@ -88,8 +88,8 @@ SPARK_HOLDS = (
 # pyarrow 16 added string_view, so an older pyarrow holds none.
 STRING_VIEW = pa.string_view() if hasattr(pa, 'string_view') else None
 
-# A write task's StoppedWrite reaches the driver inside the error Spark raises there, as this marker, its code and kind as JSON,
-# and its message.
+# A write task's StoppedWrite reaches the driver inside the error Spark raises there, as this marker, its code as JSON, and its
+# message.
 TASK_STOPPED = 'doppeldata write task stopped'
 TASK_STOPPED_LINE = re.compile(re.escape(TASK_STOPPED) + r' (\{[^}\n]*\}) ([^\n]*)')
 # The last line of a Python traceback inside a Spark error, such as `RuntimeError: ...`, skipping the JVM's own exceptions.
@@ -543,7 +543,7 @@ def write(
     resolves through its own boto3 chain.
 
     A failed Spark job stores `_manifest.partial.json` recording no object, then raises WriteFailed. Its code is that of the
-    StoppedWrite a task raised, or `spark-job-failed`. `replace` then deletes every part the run stored. `scenario` is taken as
+    StoppedWrite a task raised, or `E-WRITE-007`. `replace` then deletes every part the run stored. `scenario` is taken as
     `doppeldata.write` takes it, and the files are the ones it writes.
 
     A bundle writes each table under `out/<table>/` as one Spark job, parents first, and the bundle's manifest at `out` once
