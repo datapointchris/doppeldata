@@ -259,8 +259,10 @@ the uploads alike.
 - **Spark reads S3 with its session's own credentials, so it takes no `aws_profile`.**
   `doppeldata.spark` has none. `profile(engine='spark')` and `profile create --engine spark`
   refuse one as `E-USAGE-024`, exit 2.
-- **boto3 is imported only for an S3 destination**, and declared nowhere. Without it, `plan` and
-  `write` both refuse with `E-USAGE-019`, exit 2.
+- **boto3 is imported only by a call that reaches S3 or the Glue Data Catalog through it, or that is
+  given `aws_profile`.** A local write given one imports boto3 too, to look the name up.
+  doppeldata-cli declares boto3, and the library does not. Without it, `plan` and `write` to an S3
+  destination both refuse with `E-USAGE-019`, exit 2.
 - *Rejected:* obstore. pyo3-object_store builds the same `S3Store` inside doppeldata's own extension,
   from the object_store the writers already link. obstore would be a second compiled copy in every
   job, and it takes credentials through the same callable.
