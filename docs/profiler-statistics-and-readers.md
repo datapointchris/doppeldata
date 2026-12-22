@@ -933,8 +933,9 @@ The default `k_min` is `DEFAULT_K_MIN`, from the privacy floor in
 `profile-format-and-privacy-floor.md`. The statistics pass applies it to every literal it computes,
 and the policy's pass then removes what each column's rule withholds:
 
-- **A column with fewer than `k_min` values** keeps its type, null rate and distinct count, and
-  nothing else. The mean of one value is that value.
+- **A column with fewer than `k_min` values** keeps its type, null rate and distinct count. Read
+  from text, it also keeps its type mix, and each missing-value token that `k_min` rows hold. Its
+  other statistics are left out, because the mean of one value is that value.
 - **Extremes** are the values at rank `k_min` from each end, as `method: trimmed_k`. That holds for
   numeric, temporal and string-length extremes. They are omitted when fewer than `2 · k_min - 1`
   values would let the two cross.
