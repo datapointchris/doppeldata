@@ -245,11 +245,11 @@ the uploads alike.
   after `CONNECT_TIMEOUT`. `aws_access.py` holds both, beside the client config every boto3 client
   of doppeldata's takes.
 - **A write through boto3's chain stores the same bytes as a local write with the same flags.**
-- **`aws_profile`, or `--aws-profile`, names the AWS profile for one call.** Every call that reaches
-  S3 or the Glue Data Catalog through boto3 takes it: `profile`, `profile_tables`,
-  `Profile.from_glue`, `check`, `plan` and `write`. It is refused as `E-IO-001`, exit 2, before anything is read or written, where
-  the AWS config and credentials files hold no profile of that name. Left out, a call takes
-  `AWS_PROFILE`, then boto3's default chain.
+- **`aws_profile`, or `--aws-profile`, names the AWS profile for one call.** Every call
+  outside `doppeldata.spark` that reaches S3 or the Glue Data Catalog through boto3 takes it. It is
+  refused as `E-IO-001`, exit 2, before anything is read or written, where the AWS config and
+  credentials files hold no profile of that name. Left out, a call takes `AWS_PROFILE`, then boto3's
+  default chain.
 - **The profile is held for the call alone, in a context variable.** The call sets it on entry and
   resets it by its token on the way out, so two threads, or two calls in turn, never see each
   other's. A call that names none inside one that names one takes the outer one's. Each boto3
