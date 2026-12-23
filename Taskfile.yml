@@ -20,7 +20,7 @@ tasks:
       - cd crates && cargo test
       # pytest exits 5 when it collects nothing, which a member with no tests
       # yet is not a failure of.
-      - uv run --with pytest pytest || test $? -eq 5
+      - uv run pytest || test $? -eq 5
 
   lint:
     desc: Run every check without writing any file

@@ -145,6 +145,7 @@ dev = [
     # Pinned, because the stub text it generates changes between releases.
     "maturin==1.15.0",
     "mypy>=2.4.0",
+    "pytest>=8.0",
     "ruff==0.17.1",
     # The tools the export test checks each export with. A consumer of an export installs its tool, never the
     # library's, so none is a library dependency.
