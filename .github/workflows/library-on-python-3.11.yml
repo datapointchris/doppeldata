@@ -90,15 +90,17 @@ jobs:
       - name: Compile every module with Python 3.11
         run: '"$RUNNER_TEMP/library/bin/python" -m compileall -q library/src'
 
-      # mypy comes from the workspace's locked dev group and reads the root
-      # config. --python-version 3.11 rejects a standard-library name added
-      # later.
-      - name: Type-check the library as 3.11
-        run: >-
-          uv run --frozen --only-group dev mypy
-          --python-version 3.11
-          --python-executable "$RUNNER_TEMP/library/bin/python"
-          library/src
-
       - name: Test the library on Python 3.11
         run: '"$RUNNER_TEMP/library/bin/python" -m pytest library'
+
+      # mypy comes from the workspace's locked dev group and reads the root
+      # config. --python-version 3.11 rejects a standard-library name added
+      # later. It comes last, because mypy needs four packages the library never
+      # declares, and the tests above run without them as a consumer's do.
+      - name: Type-check the library as 3.11
+        run: |
+          uv pip install --python "$RUNNER_TEMP/library" charset-normalizer clevercsv numpy types-jsonschema
+          uv run --frozen --only-group dev mypy \
+            --python-version 3.11 \
+            --python-executable "$RUNNER_TEMP/library/bin/python" \
+            library/src
