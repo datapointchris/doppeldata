@@ -494,7 +494,7 @@ def schema_error_issues(error: jsonschema.exceptions.ValidationError, at: Pointe
         if best is not None:
             return schema_error_issues(best, at, codes)
     path = (*at, *error.absolute_path)
-    if error.validator == 'additionalProperties' and isinstance(error.instance, dict):
+    if error.validator == 'additionalProperties' and isinstance(error.instance, dict) and isinstance(error.schema, dict):
         known = list(error.schema.get('properties') or {})
         return [unknown_field(str(key), known, (*path, key), codes) for key in error.instance if key not in known]
     valid = tuple(map(str, error.validator_value)) if error.validator == 'enum' and isinstance(error.validator_value, list) else ()

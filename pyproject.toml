@@ -82,6 +82,17 @@ ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = false
 
+# Installed, and shipping no types. scipy has scipy-stubs, which crash mypy 2.4 on an error code it does not know.
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*", "pyarrow.*", "scipy.*"]
+ignore_missing_imports = true
+
+# Never installed in the workspace. Spark comes from the host the library runs on, and sweetviz from whoever asks for
+# its report. The benchmarks declare faker and mimesis in their own script headers.
+[[tool.mypy.overrides]]
+module = ["faker.*", "mimesis.*", "py4j.*", "pyspark.*", "sweetviz.*"]
+ignore_missing_imports = true
+
 
 [tool.pyright]
 typeCheckingMode = "standard"
@@ -145,7 +156,9 @@ dev = [
     # Pinned, because the stub text it generates changes between releases.
     "maturin==1.15.0",
     "mypy>=2.4.0",
+    "pytest>=8.0",
     "ruff==0.17.1",
+    "types-jsonschema>=4.26.0",
     # The tools the export test checks each export with. A consumer of an export installs its tool, never the
     # library's, so none is a library dependency.
     "dataframely>=3.1.2",
