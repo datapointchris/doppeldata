@@ -24,6 +24,15 @@ jobs:
         with:
           version: "0.12.24"
 
+      # Every install after the library's own takes uv.lock's versions, its
+      # dependencies' included, through this file. Each name also carries its
+      # version on the line, because jactionlint's unpinned-tools reads only the
+      # command line. A lock bump that moves one then fails its install until the
+      # line follows. The lock's numpy needs Python 3.12, so it is left out.
+      - name: Export uv.lock's versions as constraints
+        run: uv export --frozen --no-hashes --all-packages --no-emit-workspace --no-emit-package numpy -o "$RUNNER_TEMP/locked.txt"
+
+      # The library alone resolves fresh, as a Glue job installs it.
       - name: Install the library into a 3.11 environment
         run: |
           uv venv --python 3.11 "$RUNNER_TEMP/library"
@@ -63,7 +72,7 @@ jobs:
       # on the profiling or checking path fails here.
       - name: Write, profile and check local Parquet without boto3
         run: |
-          uv pip install --python "$RUNNER_TEMP/library" duckdb polars pyarrow
+          uv pip install --python "$RUNNER_TEMP/library" -c "$RUNNER_TEMP/locked.txt" duckdb==2.0.0 polars==2.0.0 pyarrow==26.0.0
           "$RUNNER_TEMP/library/bin/python" - <<'EOF'
           import importlib.util
           import sys
@@ -83,7 +92,7 @@ jobs:
           EOF
 
       - name: Install pytest
-        run: uv pip install --python "$RUNNER_TEMP/library" pytest
+        run: uv pip install --python "$RUNNER_TEMP/library" -c "$RUNNER_TEMP/locked.txt" pytest==9.2.0
 
       # compileall parses every module with the 3.11 interpreter, so syntax from
       # a later Python fails here even in a module no test imports.
@@ -96,10 +105,11 @@ jobs:
       # mypy comes from the workspace's locked dev group and reads the root
       # config. --python-version 3.11 rejects a standard-library name added
       # later. It comes last, because mypy needs four packages the library never
-      # declares, and the tests above run without them as a consumer's do.
+      # declares, and the tests above run without them as a consumer's do. numpy
+      # is pinned here alone, because 2.4 is its last line on Python 3.11.
       - name: Type-check the library as 3.11
         run: |
-          uv pip install --python "$RUNNER_TEMP/library" charset-normalizer clevercsv numpy types-jsonschema
+          uv pip install --python "$RUNNER_TEMP/library" -c "$RUNNER_TEMP/locked.txt" charset-normalizer==3.5.2 clevercsv==0.8.5 numpy==2.4.6 types-jsonschema==4.26.0.20261220
           uv run --frozen --only-group dev mypy \
             --python-version 3.11 \
             --python-executable "$RUNNER_TEMP/library/bin/python" \
