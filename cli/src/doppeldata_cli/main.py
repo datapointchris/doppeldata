@@ -164,14 +164,24 @@ def stderr_logging() -> Iterator[None]:
         log.setLevel(level)
 
 
+def interrupted(signum: int, _frame: object) -> None:
+    """Raise KeyboardInterrupt, and let the next such signal end the process at once."""
+    signal.signal(signum, signal.SIG_DFL)
+    raise KeyboardInterrupt
+
+
 @contextlib.contextmanager
 def stopped_as_ctrl_c() -> Iterator[None]:
-    """SIGTERM raises KeyboardInterrupt, so a write or a profile it stops removes what it made on the way out."""
-    terminate = signal.signal(signal.SIGTERM, signal.default_int_handler)
+    """SIGTERM and SIGHUP raise KeyboardInterrupt, so a write or a profile they stop removes what it made on the way out. A
+    second one ends the process outright, in case cleaning up hangs. A signal already ignored, as `nohup` ignores SIGHUP,
+    stays ignored."""
+    stopping = [stop for stop in (signal.SIGTERM, signal.SIGHUP) if signal.getsignal(stop) is not signal.SIG_IGN]
+    before = {stop: signal.signal(stop, interrupted) for stop in stopping}
     try:
         yield
     finally:
-        signal.signal(signal.SIGTERM, terminate)
+        for stop, handler in before.items():
+            signal.signal(stop, handler)
 
 
 def logged_at(verbose: int, quiet: bool) -> None:
@@ -778,7 +788,8 @@ def profile_create(
     folders hold unlike column names is refused, unless --tables writes a bundle of its tables.
 
     polars copies every row of a CSV, TSV or JSON source to a temporary Parquet file while it profiles, under TMPDIR if that
-    is writable, else /var/tmp. Set TMPDIR to a directory with room for it. SIGKILL and SIGHUP leave the file behind.
+    is writable, else ~/.cache/doppeldata/stage. Set TMPDIR to a directory with room for it. A run killed outright leaves
+    the file until the next polars profile removes it.
     """
     logged_at(verbose, quiet)
     if tables and edges_from is not None:
@@ -889,7 +900,8 @@ def data_check(
     or the check could not finish.
 
     polars copies every row of a CSV, TSV or JSON source to a temporary Parquet file while it profiles, under TMPDIR if that
-    is writable, else /var/tmp. Set TMPDIR to a directory with room for it. SIGKILL and SIGHUP leave the file behind.
+    is writable, else ~/.cache/doppeldata/stage. Set TMPDIR to a directory with room for it. A run killed outright leaves
+    the file until the next polars profile removes it.
 
     A bundle PROFILE checks each table under `DATA/<table>/` against its own profile, then measures each relationship by the
     relationship metrics below. It takes no --against.

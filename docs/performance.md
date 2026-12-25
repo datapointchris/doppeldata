@@ -237,8 +237,7 @@ threads, so each wall time is an upper bound. A range is two runs.
 
 A traced figure below samples `/proc/self/statm` every 10 ms around each `PolarsBackend` method.
 Decay off is `_RJEM_MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0`. These figures hold for the
-claims' short cells. [profiler-statistics-and-readers.md](profiler-statistics-and-readers.md) says
-what long text does.
+claims' short cells. The next section measures long text.
 
 - **Holding the table in memory peaked at 2,018 MB and 4,003 MB on the first two rows.** It held
   about 5 KB a row, as 142 text columns of Polars string views. It ran in 32.6 s and 45.2 s, so the
@@ -256,6 +255,31 @@ what long text does.
   521 MB. So `sample` draws its rows first, which takes that pass from 28 s of CPU to 5 s.
 - **`rank_correlations` over a 20,000-row sample adds about 950 MB if it holds every pair at once.**
   So it cuts its pairs by the value budget.
+
+## Weighing text by its bytes takes 20 columns of 1 KB text from 3.2 to 3.7 GB down to 1.9 to 2.8 GB
+
+`/usr/bin/time -l` over `doppeldata profile create`, on CSVs of 20 columns whose cells each hold
+1,000 random base64 characters. The machine was an Apple M5 Pro with 24 GB under macOS 27.3, on
+Polars 2.0.0 and DuckDB 2.0.0. Unweighed means each column weighs 1 and `sample` holds its parts in
+Polars. A range is two runs.
+
+| Rows | CSV size | Peak unweighed | Peak weighed | Wall unweighed | Wall weighed |
+| --- | --- | --- | --- | --- | --- |
+| 50,000 | 1.0 GB | 3,317 to 3,748 MB | 2,152 to 2,828 MB | 15.4 to 16.9 s | 14.8 to 15.6 s |
+| 100,000 | 2.0 GB | 3,242 to 3,630 MB | 1,873 to 2,511 MB | 22.8 to 44.0 s | 17.5 to 21.1 s |
+
+A traced figure below records how far each `PolarsBackend` method raised `ru_maxrss`.
+
+- **The copy to the stage peaks at about 1.4 GB on both files.** `read` raised the peak by 1,360 to
+  1,365 MB. Its copy holds row groups of 20,480 rows of 20 KB each.
+- **Unweighed, one batch reads all 20 columns.** `aggregate` then added 1.5 to 1.6 GB. Weighed, a
+  batch reads five columns at 50,000 rows and two at 100,000, and `aggregate` adds 0.5 to 0.9 GB.
+- **A 20,000-row sample peaked at 3,767 MB on the 2 GB file with its parts held in Polars.** With
+  its parts held as Arrow, it peaked at 2,727 MB reading eight columns a pass, and at 2,165 MB
+  reading one. Its rows hold 403 MB.
+- **Measuring the weights takes 0.6 s on the 2 GB file.** One column at a time held 270 MB over the
+  copy's peak. All 20 at once held 1.2 GB.
+- **Each profile matched its unweighed run byte for byte**, but for the time it was generated.
 
 ## `ROW_BY_ROW_COLUMNS` of 8 saves about 240 MB against 16, and the other two constants sit where moving them saves little
 

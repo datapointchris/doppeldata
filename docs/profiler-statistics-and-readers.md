@@ -254,6 +254,19 @@ columns, whatever reads them. These bound what one pass holds:
   flight holds each column read. `distinct_rows` and `unparsed_rows` fold one hash or one flag a row
   into a single column as each batch arrives. `rank_correlations` reads a sample, and cuts its pairs
   by the same budget, because each pair holds its two columns' ranks until the query ends.
+- **Both budgets weigh a text column by its bytes.** Each value weighs `VALUE_BYTES`, 16. That is
+  the size of a Polars string view, and the view holds up to 12 bytes inline. When a text column's
+  cells average more, the column weighs its mean bytes over 16, as values a row. So a column of 1 KB
+  cells weighs 62.5. A batch over 50,000 rows then reads about five such columns. `column_weights`
+  measures each mean on four slices of 2,048 rows, spread over the table as it was read. It reads
+  one column at a time, because a slice of a staged file decodes its whole row group. The claims'
+  widest cells are 16-byte member IDs, so each claims column weighs 1 and its batches are those
+  measured. *Rejected:* each column's size in the staged file's Parquet metadata. A
+  dictionary-encoded column records its dictionary's size there. Five 1 KB strings repeated over
+  20,000 rows read 12,728 bytes, where Polars held 20 MB.
+- **`sample` copies each part to Arrow as it arrives.** After a filter, Polars' string column still
+  holds the text of every row group that its rows came from. On 20 columns of 1 KB text, a sample
+  of 20,000 rows held as Polars parts kept about 1 GB more than its 403 MB of rows.
 - **A sample is drawn below the parse.** A filter on a row index cannot move below a rewrite of the
   columns, so a sample of 20,000 rows would otherwise parse every row. What that allocates and frees,
   the allocator keeps for a while, so the peak would follow the rows. `PolarsBackend` remembers what
@@ -266,9 +279,11 @@ holds that column. A table passed in memory stays in memory. *Rejected:* a sketc
 statistics, which would change what a profile states. [performance.md](performance.md) gives the
 peaks, the growth and how each constant was chosen.
 
-**`BATCH_VALUES` counts values, not bytes, so the peak follows the file on long text.** A table
-well under the budget reads all its columns in one batch, whatever their size. 20 columns of 1 KB
-text peaked at 2.3 GB on a 1 GB CSV and 3.3 GB on a 2 GB CSV.
+**On long text, the copy to the stage sets most of the peak.** Its row groups hold
+`STAGE_ROW_GROUP_ROWS` rows, so the copy's peak follows the width of a row, not the file. On 20
+columns of 1 KB text, the copy peaked at about 1.4 GB for a 1 GB and a 2 GB CSV. The passes after
+it added 0.5 to 0.9 GB. [performance.md](performance.md) gives the peaks with and without the
+weights.
 
 The file keeps the rows in their order, so a seeded sample's row indexes pick the same rows. DuckDB's
 `preserve_insertion_order` stays on, and Polars reads row groups in order.
@@ -278,17 +293,30 @@ The file keeps the rows in their order, so a seeded sample's row indexes pick th
   `allocator_bulk_deallocation_flush_threshold` returns what DuckDB's allocator retains.
   *Rejected:* a `memory_limit`. It holds the peak too, but a limit too low for a wide table fails its
   read with an out-of-memory error.
-- **The file goes under the first writable of `$TMPDIR`, `/var/tmp` and the platform's temporary
-  directory.** `/tmp` is a tmpfs on many Linux distributions, so a file there would sit in the memory
-  this design frees. `/var/tmp` is where `file-hierarchy(7)` puts large temporary files. A write that
-  fails there is the host's, so it reports `E-IO-205` and names `TMPDIR`, not `E-DATA-009`.
-- **`profiling()` owns the directory, named `doppeldata-stage-*`.** It removes the directory on a
-  return, an exception or a `KeyboardInterrupt`. `profile create` and `data check` raise
-  `KeyboardInterrupt` on SIGTERM, as `data generate` does. DuckDB answers one that reaches a running
-  `COPY` with `Query interrupted`, which `read_files` raises as `KeyboardInterrupt` again. A signal
-  Python does not handle leaves the directory until something sweeps it: SIGKILL, SIGHUP, and SIGTERM
-  outside `profile create`, `data check` and `data generate`. *Rejected:* an unlinked file read
-  through `/proc/self/fd`, which only Linux has.
+- **The file goes under `$TMPDIR` if it is writable, else doppeldata's own root,
+  `$XDG_CACHE_HOME/doppeldata/stage` or `~/.cache/doppeldata/stage`.** The platform's temporary
+  directory is the last resort, for a home that refuses the directory. macOS sets `TMPDIR` for each
+  user, to a directory on disk. `/tmp` is a tmpfs on many Linux distributions, so a file there would
+  sit in the memory this design frees. A write that fails is the host's, so it reports `E-IO-205`
+  and names `TMPDIR`, not `E-DATA-009`. *Rejected:* `/var/tmp`, where `file-hierarchy(7)` puts large
+  temporary files. Every program shares it, so doppeldata has no root of its own to sweep there.
+- **`profiling()` owns the directory, and holds an `flock` on it while it lives.** It removes the
+  directory on a return, an exception or a `KeyboardInterrupt`. `profile create`, `data check` and
+  `data generate` raise `KeyboardInterrupt` on SIGTERM and SIGHUP. When a signal is already ignored,
+  as `nohup` ignores SIGHUP, it stays ignored. A second such signal ends the process outright, in
+  case cleaning up hangs. DuckDB answers one that reaches a running `COPY` with `Query interrupted`,
+  which `read_files` raises as `KeyboardInterrupt` again.
+- **The next Polars profile removes a stage that a killed run left.** SIGKILL, a second signal, or a
+  signal that a Python host leaves unhandled ends a run before it cleans up. The kernel drops the
+  run's lock however it ends. Before a stage makes its directory, it removes each directory under its
+  root that this user owns, that no run holds locked, and that went unmodified for
+  `STAGE_SWEEP_GRACE_SECONDS`. Under `$TMPDIR` it reads only names starting `doppeldata-stage-`. The
+  grace covers the moment between a run making its directory and locking it. systemd-tmpfiles runs
+  the same lock test before it removes a path. So wherever it ages files, it leaves a live stage
+  alone too. *Rejected:* a pid in the directory's name. When a pid is reused, the dead run's
+  directory stays. On a shared `TMPDIR`, a run on another host reads as dead while it is live.
+  *Rejected:* removing by age alone. A long read never touches the directory, so a live run would
+  lose its file. *Rejected:* an unlinked file read through `/proc/self/fd`, which only Linux has.
 - **A column is staged under a hidden name and renamed on the scan.** `COPY` renames a column that
   differs from another only in case, so a Hive key `Year` over a field `year` would otherwise lose its
   name.

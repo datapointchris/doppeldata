@@ -2,6 +2,7 @@
 
 import contextlib
 import dataclasses as dc
+import fcntl
 import functools
 import importlib
 import itertools
@@ -9,11 +10,16 @@ import json
 import math
 import os
 import re
+import shutil
+import stat
 import tempfile
+import time
+import weakref
 from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Sequence
+from pathlib import Path
 from pathlib import PurePosixPath
 from typing import Any
 from typing import TypeVar
@@ -71,8 +77,14 @@ ColumnPass = TypeVar('ColumnPass', bound=Callable[..., list[Any]])
 # The values one batch of a pass over every row reads, as rows times columns, and always at least one column. Polars
 # holds every column of a query whose statistic it cannot stream, such as a quantile, so this bounds that query.
 BATCH_VALUES = 16_000_000
-# The columns read at once by a pass that goes row by row across all of them. Polars streams it, but every row group in
-# flight holds each column read, whatever the table's rows.
+# A value weighs a Polars string view's 16 bytes, which holds a string of up to 12 bytes inline. A text column whose
+# cells average more weighs its mean bytes over this, as values a row.
+VALUE_BYTES = 16
+# A text column's mean bytes are measured on this many slices of rows, spread over the table.
+LENGTH_SLICES = 4
+LENGTH_SLICE_ROWS = 2_048
+# The values a row read at once by a pass that goes row by row across all of them, each column weighed as for
+# `BATCH_VALUES`. Polars streams it, but every row group in flight holds each column read, whatever the table's rows.
 ROW_BY_ROW_COLUMNS = 8
 # The rows of one row group of a staged file, which Polars decodes whole.
 STAGE_ROW_GROUP_ROWS = 20_480
@@ -87,9 +99,12 @@ DUCKDB_CONFIG: dict[str, str | bool | int | float | list[str]] = {'autoinstall_k
 # One thread, because a copy keeping the rows' order buffers batches while parallel readers outrun its writer. The flush
 # returns what the allocator retains, and no memory limit could then fail the copy of a wide table.
 STAGE_DUCKDB_CONFIG = DUCKDB_CONFIG | {'threads': 1, 'allocator_bulk_deallocation_flush_threshold': '16MB'}
+# Names a stage directory under a shared temporary directory, so a sweep there finds only stages. Under
+# `OWN_STAGE_ROOT`, which holds nothing else, a stage directory takes no prefix.
 STAGE_DIRECTORY_PREFIX = 'doppeldata-stage-'
-# Usually a real disk, where the platform's own temporary directory is often a tmpfs held in memory.
-LARGE_TEMP_DIRECTORY = '/var/tmp'
+OWN_STAGE_ROOT = ('doppeldata', 'stage')
+# A stage directory modified this recently is never swept, because the run that made it may not hold its lock yet.
+STAGE_SWEEP_GRACE_SECONDS = 60
 FILE_COLUMN = f'{HIDDEN_COLUMN_PREFIX}_file'
 # Imported by name, because it imports clevercsv and charset-normalizer, which only a delimited source needs.
 DELIMITED_DIALECT_MODULE = 'doppeldata.profiling.delimited_dialect'
@@ -276,15 +291,22 @@ def rows_of(table: pl.LazyFrame) -> int:
     return rows
 
 
-def column_batches(items: list[Item], columns_of: Callable[[Item], Iterable[str]], rows: int) -> list[list[Item]]:
-    """`items` in order, cut so that each batch reads no more than `BATCH_VALUES` values of `rows` rows, or one item."""
-    width = max(1, BATCH_VALUES // max(rows, 1))
+def values_a_row(table: pl.LazyFrame) -> float:
+    """The values a row that a batch of a pass over every row of `table` may read, so the batch reads `BATCH_VALUES`."""
+    return BATCH_VALUES / max(rows_of(table), 1)
+
+
+def column_batches(
+    items: Sequence[Item], columns_of: Callable[[Item], Iterable[str]], budget: float, weights: dict[str, float]
+) -> list[list[Item]]:
+    """`items` in order, cut so that each batch's columns weigh no more than `budget` values a row, or one item. A column
+    weighs `weights[name]` values a row, and 1 where it is not named."""
     batches: list[list[Item]] = []
     batch: list[Item] = []
     held: set[str] = set()
     for item in items:
         columns = set(columns_of(item))
-        if batch and len(held | columns) > width:
+        if batch and sum(weights.get(name, 1.0) for name in held | columns) > budget:
             batches.append(batch)
             batch, held = [], set()
         batch.append(item)
@@ -299,7 +321,7 @@ def in_column_batches(method: ColumnPass) -> ColumnPass:
     def batched(backend: 'PolarsBackend', table: pl.LazyFrame, items: list[Any], *rest: Any) -> list[Any]:
         if not items:
             return []
-        batches = column_batches(items, lambda item: item[:2], rows_of(table))
+        batches = column_batches(items, lambda item: item[:2], values_a_row(table), backend.column_weights(table))
         return list(itertools.chain.from_iterable(method(backend, table, batch, *rest) for batch in batches))
 
     return cast(ColumnPass, batched)
@@ -329,25 +351,30 @@ def folded_by_parts(table: pl.LazyFrame, parts: list[pl.Expr], fold: pl.Expr) ->
     return folded
 
 
-def distinct_rows(table: pl.LazyFrame, names: tuple[str, ...]) -> int:
-    parts = [pl.struct(list(batch)).hash() for batch in in_batches(names, ROW_BY_ROW_COLUMNS)]
+def distinct_rows(table: pl.LazyFrame, names: tuple[str, ...], weights: dict[str, float]) -> int:
+    batches = column_batches(names, lambda name: [name], ROW_BY_ROW_COLUMNS, weights)
+    parts = [pl.struct(batch).hash() for batch in batches]
     return folded_by_parts(table, parts, pl.struct(FOLDED, PART).hash()).n_unique()
 
 
-def unparsed_rows(table: pl.LazyFrame, columns: tuple[tuple[str, ParsedType], ...]) -> int:
+def unparsed_rows(table: pl.LazyFrame, columns: tuple[tuple[str, ParsedType], ...], weights: dict[str, float]) -> int:
     typed = [(name, parsed_type) for name, parsed_type in columns if parsed_type.raw_type != 'string']
     if not typed:
         return 0
     parts = [
         pl.any_horizontal([pl.col(name).is_not_null() & ~reads(pl.col(name), parsed_type) for name, parsed_type in batch])
-        for batch in in_batches(typed, ROW_BY_ROW_COLUMNS)
+        for batch in column_batches(typed, lambda column: column[:1], ROW_BY_ROW_COLUMNS, weights)
     ]
     unparsed: int = folded_by_parts(table, parts, pl.any_horizontal(FOLDED, PART)).to_frame().select(pl.col(FOLDED).sum()).item()
     return unparsed
 
 
-# Statistics reading many columns within each row, each answered on its own rather than as one expression of a batch.
-ROW_BY_ROW_STATISTICS: dict[str, Callable[[pl.LazyFrame, Any], int]] = {'distinct_rows': distinct_rows, 'unparsed_rows': unparsed_rows}
+# Statistics reading many columns within each row, each answered on its own rather than as one expression of a batch,
+# given the table, the request's argument and the table's column weights.
+ROW_BY_ROW_STATISTICS: dict[str, Callable[[pl.LazyFrame, Any, dict[str, float]], int]] = {
+    'distinct_rows': distinct_rows,
+    'unparsed_rows': unparsed_rows,
+}
 
 untranslated = sorted({statistic.name for statistic in ALL_STATISTICS} - POLARS_STATISTICS.keys() - ROW_BY_ROW_STATISTICS.keys())
 untranslated += sorted(f'the raw type {raw}' for raw in set(RAW_TYPES) - (TEXT_MATCHERS.keys() & TEXT_CONVERTERS.keys()))
@@ -397,12 +424,42 @@ class PolarsBackend:
     def __init__(self) -> None:
         self.stage: ParquetStage | None = None
         self.rewrites: dict[int, ColumnRewrite] = {}
+        # Held weakly, so a sample's weights never keep the sample alive.
+        self.weights: dict[int, tuple[weakref.ref[pl.LazyFrame], dict[str, float]]] = {}
 
     def rewritten(self, table: pl.LazyFrame, columns: list[pl.Expr]) -> pl.LazyFrame:
         """`table` with `columns` rewritten row by row, remembered so that a sample of it can be drawn before the rewrite."""
         result = table.with_columns(columns)
         self.rewrites[id(result)] = ColumnRewrite(result, table, columns)
         return result
+
+    def column_weights(self, table: pl.LazyFrame) -> dict[str, float]:
+        """Each text column's weight in values a row: its mean bytes over `VALUE_BYTES`, and at least 1. The mean is
+        measured on `LENGTH_SLICES` slices spread over the table `table` was rewritten from, so a parse is never run.
+
+        Each column is measured alone, because a slice of a staged file decodes its whole row group. On 20 columns of
+        1 KB text, all at once held about 1.2 GB more than one at a time.
+        """
+        while rewrite := self.rewrites.get(id(table)):
+            table = rewrite.read_from
+        held = self.weights.get(id(table))
+        if held and held[0]() is table:
+            return held[1]
+        lengths = {
+            name: pl.col(name).str.len_bytes() if dtype == pl.String else pl.col(name).bin.size()
+            for name, dtype in table.collect_schema().items()
+            if dtype in (pl.String, pl.Binary)
+        }
+        found: dict[str, float] = {}
+        if lengths:
+            last = max(rows_of(table) - LENGTH_SLICE_ROWS, 0)
+            starts = sorted({last * at // max(LENGTH_SLICES - 1, 1) for at in range(LENGTH_SLICES)})
+            for name, length in lengths.items():
+                sliced = pl.concat([table.select(name).slice(start, LENGTH_SLICE_ROWS) for start in starts])
+                mean = sliced.select(length.mean()).collect(engine='streaming').item()
+                found[name] = max(1.0, (mean or 0) / VALUE_BYTES)
+        self.weights[id(table)] = (weakref.ref(table), found)
+        return found
 
     def scan(self, source: Source) -> pl.LazyFrame:
         return self.read(source).table
@@ -446,13 +503,14 @@ class PolarsBackend:
                     return c.cast(pl.Int128)
             return c
 
+        weights = self.column_weights(table)
         answers = {
-            request: ROW_BY_ROW_STATISTICS[request.statistic](table, request.argument)
+            request: ROW_BY_ROW_STATISTICS[request.statistic](table, request.argument, weights)
             for request in requests
             if request.statistic in ROW_BY_ROW_STATISTICS
         }
         by_column = [request for request in requests if request.statistic not in ROW_BY_ROW_STATISTICS]
-        for batch in column_batches(by_column, request_columns, rows_of(table)):
+        for batch in column_batches(by_column, request_columns, values_a_row(table), weights):
             answers |= batch_answers(table, batch, column)
         return answers
 
@@ -474,6 +532,10 @@ class PolarsBackend:
         return list(counted.iter_rows())
 
     def sample(self, table: pl.LazyFrame, n: int, seed: int) -> pa.Table:
+        """`n` rows of `table` drawn by `seed`, read `ROW_BY_ROW_COLUMNS` weighed values a row at a time. Each part is
+        copied to Arrow as it arrives, because a filtered Polars string column keeps the text of each row group that held
+        its rows. On 20 columns of 1 KB text, holding the parts in Polars kept about 1 GB more."""
+        weights = self.column_weights(table)
         rows = rows_of(table)
         if rows > n:
             picked = pl.int_range(0, rows, eager=True).sample(n, seed=seed).sort()
@@ -486,10 +548,14 @@ class PolarsBackend:
             for columns in rewrites:
                 table = table.with_columns(columns)
         parts = [
-            table.select(list(batch)).collect(engine='streaming').rechunk()
-            for batch in in_batches(table.collect_schema().names(), ROW_BY_ROW_COLUMNS)
+            table.select(batch).collect(engine='streaming').rechunk().to_arrow()
+            for batch in column_batches(table.collect_schema().names(), lambda name: [name], ROW_BY_ROW_COLUMNS, weights)
         ]
-        return pl.concat(parts, how='horizontal').to_arrow() if parts else table.collect().to_arrow()
+        if not parts:
+            return table.collect().to_arrow()
+        return pa.Table.from_arrays(
+            [column for part in parts for column in part.columns], [name for part in parts for name in part.column_names]
+        )
 
     def sampled(self, table: pl.LazyFrame, n: int, seed: int) -> pl.LazyFrame:
         return pl.DataFrame(self.sample(table, n, seed)).lazy()
@@ -504,6 +570,7 @@ class PolarsBackend:
             self.stage.close()
             self.stage = None
             self.rewrites.clear()
+            self.weights.clear()
 
     def parse(self, table: pl.LazyFrame, types: dict[str, ParsedType]) -> pl.LazyFrame:
         return self.rewritten(table, [parsed(pl.col(name), parsed_type).alias(name) for name, parsed_type in types.items()])
@@ -845,26 +912,66 @@ def join_keys(table: pl.LazyFrame, names: list[str]) -> list[pl.Expr]:
     return [join_key(table, name).alias(f'key{at}') for at, name in enumerate(names)]
 
 
-def large_temp_directory() -> str:
-    """Where a large temporary file goes: `$TMPDIR`, else a directory usually on disk, else the platform's own."""
-    for directory in (os.environ.get('TMPDIR'), LARGE_TEMP_DIRECTORY):
-        if directory and os.access(directory, os.W_OK | os.X_OK):
-            return directory
-    return tempfile.gettempdir()
+def stage_root() -> tuple[str, str]:
+    """Where a stage directory goes, and the prefix it is named with: `$TMPDIR` if writable, else doppeldata's own root
+    under `$XDG_CACHE_HOME`, else under `~/.cache`, else the platform's temporary directory.
+
+    A relative `XDG_CACHE_HOME` is ignored, as the XDG base directory specification requires.
+    """
+    shared = os.environ.get('TMPDIR')
+    if shared and os.access(shared, os.W_OK | os.X_OK):
+        return shared, STAGE_DIRECTORY_PREFIX
+    cache = os.environ.get('XDG_CACHE_HOME', '')
+    own = (Path(cache) if cache and Path(cache).is_absolute() else Path.home() / '.cache').joinpath(*OWN_STAGE_ROOT)
+    try:
+        own.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        return tempfile.gettempdir(), STAGE_DIRECTORY_PREFIX
+    return str(own), ''
+
+
+def remove_abandoned_stages(root: str, prefix: str) -> None:
+    """Remove each stage directory under `root` that this user owns and that no live run holds locked. A killed run
+    leaves one, because its lock went with it."""
+    horizon = time.time() - STAGE_SWEEP_GRACE_SECONDS
+    with contextlib.suppress(OSError), os.scandir(root) as entries:
+        for entry in entries:
+            if not entry.name.startswith(prefix):
+                continue
+            try:
+                found = entry.stat(follow_symlinks=False)
+                if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid() or found.st_mtime > horizon:
+                    continue
+                descriptor = os.open(entry.path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            except OSError:
+                continue  # another sweep removed it first
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                shutil.rmtree(entry.path, ignore_errors=True)
+            except BlockingIOError:
+                continue  # a live run holds it
+            finally:
+                os.close(descriptor)
 
 
 class ParquetStage:
     """The Parquet files DuckDB wrote one profile's text sources to, so their rows wait on disk for Polars to scan. The
-    directory holding them is made at the first file."""
+    directory holding them is made at the first file, and locked while it lives, so another run's sweep leaves it alone.
+    The kernel drops the lock however this process ends."""
 
     def __init__(self) -> None:
         self.directory: tempfile.TemporaryDirectory[str] | None = None
+        self.lock: int | None = None
         self.files = 0
 
     def connected(self) -> duckdb.DuckDBPyConnection:
         """A DuckDB session that writes a staged file, and spills anything else it must under the same directory."""
         if self.directory is None:
-            self.directory = tempfile.TemporaryDirectory(prefix=STAGE_DIRECTORY_PREFIX, dir=large_temp_directory())
+            root, prefix = stage_root()
+            remove_abandoned_stages(root, prefix)
+            self.directory = tempfile.TemporaryDirectory(prefix=prefix, dir=root)
+            self.lock = os.open(self.directory.name, os.O_RDONLY | os.O_DIRECTORY)
+            fcntl.flock(self.lock, fcntl.LOCK_EX)
         return duckdb.connect(config=STAGE_DUCKDB_CONFIG | {'temp_directory': self.directory.name})
 
     def staged(self, connection: duckdb.DuckDBPyConnection, query: str, parameters: dict[str, Any]) -> pl.LazyFrame:
@@ -887,8 +994,12 @@ class ParquetStage:
         return pl.scan_parquet(path, glob=False, hive_partitioning=False)
 
     def close(self) -> None:
-        if self.directory is not None:
-            self.directory.cleanup()
+        try:
+            if self.directory is not None:
+                self.directory.cleanup()
+        finally:
+            if self.lock is not None:
+                os.close(self.lock)
 
 
 def read_files(source: Source, stage: ParquetStage) -> SourceRead:

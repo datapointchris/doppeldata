@@ -1,5 +1,7 @@
 import datetime as dt
+import fcntl
 import math
+import os
 import random
 import uuid
 
@@ -11,6 +13,8 @@ from doppeldata import plan
 from doppeldata import profile
 from doppeldata.privacy_policy.file_check import table_check
 from doppeldata.profiling import table_profile
+from doppeldata.profiling.polars_backend import PolarsBackend
+from doppeldata.profiling.polars_backend import column_batches
 from doppeldata_cli.main import app
 from typer.testing import CliRunner
 
@@ -290,3 +294,30 @@ def test_a_profile_that_fails_after_reading_a_csv_leaves_nothing_in_the_temporar
         profile(source)
     assert staged
     assert not list(temporary.iterdir())
+
+
+def test_a_profile_removes_the_stage_a_killed_run_left_and_keeps_the_one_a_live_run_locks(tmp_path, monkeypatch):
+    temporary = tmp_path / 'temporary'
+    killed, live, unrelated = (temporary / name for name in ('doppeldata-stage-killed', 'doppeldata-stage-live', 'other'))
+    for directory in (killed, live, unrelated):
+        directory.mkdir(parents=True)
+        (directory / '1.parquet').write_bytes(b'rows')
+        os.utime(directory, (0, 0))
+    held = os.open(live, os.O_RDONLY)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    source = tmp_path / 'orders.csv'
+    source.write_text('order_id,amount\n1,2.5\n2,3.5\n')
+    monkeypatch.setenv('TMPDIR', str(temporary))
+    try:
+        profile(source)
+    finally:
+        os.close(held)
+    assert sorted(path.name for path in temporary.iterdir()) == ['doppeldata-stage-live', 'other']
+
+
+def test_a_long_text_column_weighs_its_bytes_so_its_batch_holds_fewer_columns():
+    table = pl.DataFrame({'note': ['x' * 160] * 8, 'code': ['ab'] * 8, 'amount': [1.5] * 8}).lazy()
+    weights = PolarsBackend().column_weights(table)
+    assert weights == {'note': 10.0, 'code': 1.0}
+    assert column_batches(['note', 'code', 'amount'], lambda name: [name], 11, weights) == [['note', 'code'], ['amount']]
+    assert column_batches(['code', 'amount'], lambda name: [name], 11, {}) == [['code', 'amount']]

@@ -137,10 +137,12 @@ On Polars, `profile create` and `data check` copy a CSV, TSV or JSON source to a
 they read it. That file holds every row of the source, identifiers included. The profile written
 from it holds none.
 
-- **The file is removed when the command ends or gets Ctrl-C or SIGTERM.** SIGKILL and SIGHUP leave
-  it behind, in a `doppeldata-stage-*` directory only its owner can read. Nothing removes it later.
-- **Set `TMPDIR` to a directory held to the source's own rules.** Its default, `/var/tmp`, usually
-  outlives a reboot. After a killed run, remove what the run left there.
+- **The file is removed when the command ends or gets Ctrl-C, SIGTERM or SIGHUP.** SIGKILL leaves
+  it behind, in a directory that only its owner can read, and so does a second SIGTERM or SIGHUP.
+  The next Polars profile by the same user removes it, once it is a minute old.
+- **Set `TMPDIR` to a directory held to the source's own rules.** Without it, the file goes under
+  `~/.cache/doppeldata/stage`. That directory outlives a reboot. macOS sets `TMPDIR` for each user.
+  When no profile follows a killed run, remove what the run left by hand.
 
 ## Sources
 

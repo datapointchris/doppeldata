@@ -125,7 +125,7 @@ boto3, which the library does not install.
 
 ## A write that stops leaves `_manifest.partial.json`, naming the files it finished
 
-Ctrl-C and SIGTERM stop a write between blocks:
+Ctrl-C, SIGTERM and SIGHUP stop a write between blocks:
 
 ```text
 doppeldata: E-WRITE-213: interrupted, so the write stopped before every file was written

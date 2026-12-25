@@ -33,7 +33,7 @@ SCHEMA_VERSION = 1
 EXIT_CODES = {
     '0': 'it ran, and any check it ran passed',
     **{str(status): meaning for status, meaning in EXIT_STATUSES.items()},
-    '130': 'Ctrl-C stopped it, or SIGTERM stopped profile create, data check or data generate',
+    '130': 'Ctrl-C stopped it, or SIGTERM or SIGHUP stopped profile create, data check or data generate',
 }
 
 

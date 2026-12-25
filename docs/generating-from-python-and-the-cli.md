@@ -56,7 +56,8 @@ destination always holds one.
   a directory too. An existing directory at a one-file path is refused as
   `E-WRITE-004`, exit 2, and `--replace` does not remove it.
 - **The file is staged in `.people.csv.doppeldata-staging` beside it, then moved into place
-  whole.** A write that fails, or that Ctrl-C or SIGTERM stops, removes the staging directory. A
+  whole.** The write removes the staging directory when it fails, and when Ctrl-C, SIGTERM or
+  SIGHUP stops it. A
   write killed outright leaves it. The next write to the file then refuses, and `--replace`
   removes it.
 - **`--replace` writes over the file**, whether or not doppeldata made it.
@@ -215,10 +216,13 @@ sets the writers' cancel flag, and the workers stop at the next block.
 - **`data generate` names the partial manifest it stored, on stderr.** Under `--json` it prints
   the partial manifest on stdout instead, as a finished write prints its manifest. So a program
   reads the objects completed from the same shape either way.
-- **`data generate` treats SIGTERM as Ctrl-C.** A container stop or a `kill` sends SIGTERM, which
-  would otherwise end the process mid-upload.
-- **A process ended outright leaves its open multipart uploads in the bucket.** SIGKILL does that,
-  and so does SIGTERM in a Python host with no handler for it. An `AbortIncompleteMultipartUpload`
+- **`data generate` treats SIGTERM and SIGHUP as Ctrl-C.** Docker sends SIGTERM to stop a
+  container, as `kill` does. Closing a terminal sends SIGHUP. Either would otherwise end the process
+  mid-upload. When a signal is already ignored, as `nohup` ignores SIGHUP, it stays ignored. A
+  second signal ends the process outright, in case stopping hangs.
+- **A process ended outright leaves its open multipart uploads in the bucket.** SIGKILL ends it
+  outright. So does a second SIGTERM or SIGHUP, and a SIGTERM in a Python host with no handler for
+  it. An `AbortIncompleteMultipartUpload`
   lifecycle rule on the bucket deletes them. The rerun is refused until `--replace`, because
   `_manifest.partial.json` stays.
 - *Rejected:* a Rust signal handler, such as the `ctrlc` crate. It replaces Python's handler for the

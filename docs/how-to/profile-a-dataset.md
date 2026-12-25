@@ -49,10 +49,12 @@ writes JSON.
 - **A source that changes while it is read fails the profile, exit 1.** The files are listed again
   after the last read, and any file whose size or revision moved is named.
 - **On Polars, a CSV, TSV or JSON source is copied to a temporary Parquet file while it is
-  profiled**, in a `doppeldata-stage-*` directory under `$TMPDIR` if it is writable, else `/var/tmp`,
-  else the platform's temporary directory.
-  - **The file holds every row of the source.** It is removed when the command ends or gets Ctrl-C or
-    SIGTERM. SIGKILL and SIGHUP leave it behind, and nothing removes it later.
+  profiled**, in a `doppeldata-stage-*` directory under `$TMPDIR` if it is writable. Otherwise it
+  goes in a directory under `$XDG_CACHE_HOME/doppeldata/stage`, or `~/.cache/doppeldata/stage`.
+  - **The file holds every row of the source.** It is removed when the command ends or gets Ctrl-C,
+    SIGTERM or SIGHUP.
+  - **When a run is killed outright, the next Polars profile removes what it left**, once a minute
+    has passed. SIGKILL does that, and so does a second SIGTERM or SIGHUP.
   - **The file is smaller than the text, and how much smaller depends on how much the columns
     repeat, so leave room for the source's own size.** A full disk fails as `E-IO-205`, naming
     `TMPDIR`.
