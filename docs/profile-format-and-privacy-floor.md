@@ -85,15 +85,6 @@ and `doppeldata.scenario` where a scenario applied.
 [profile-exports-and-embedded-profiles.md](profile-exports-and-embedded-profiles.md) says what
 reads them.
 
-## Sketches are an optional sidecar, never written for a sensitive column
-
-Mergeable sketches (KLL, HLL, theta, frequent items) live in a binary file beside the profile, in
-Apache DataSketches serialization. The generator never requires it.
-
-The sidecar is never written for a column the privacy policy marks sensitive. KLL, REQ and t-digest
-keep real values, frequent items keeps raw strings, and theta's 64-bit hashes of a low-entropy
-identifier, such as a nine-digit SSN, can be brute-forced.
-
 ## No stored statistic rests on fewer than 11 rows
 
 A profile holds aggregates rather than records. What leaks from an aggregate is a cell derived from
