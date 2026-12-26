@@ -321,8 +321,8 @@ files      200 files to synthetic/orders/
 estimate   34.7 MB, from the first blocks encoded with these settings
 
 order_id        int64                  sequence from 1 by 1
-customer_id     int64                  quantiles with fitted randint tails
-amount          decimal128(12, 2)      quantiles with fitted lognorm tails
+customer_id     int64                  quantiles with fitted randint tails, at the profiled distinct ratio, each band of levels dealt once before any repeats
+amount          decimal128(12, 2)      quantiles with linear tails, at the profiled distinct ratio, each band of levels dealt once before any repeats
 quantity        int32                  10 top values
 status          string                 5 top values
 ordered_at      timestamp[us, tz=UTC]  between the extremes, weighted by month, weekday, hour

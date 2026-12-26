@@ -41,8 +41,8 @@ estimate   6.6 MB, from the first blocks encoded with these settings
 
 order_id        int64                  sequence from 1 by 1
 customer_id     int64                  uniform between the extremes, at the profiled distinct ratio
-amount          decimal128(12, 2)      quantiles with fitted lognorm tails
-quantity        int32                  quantiles with linear tails
+amount          decimal128(12, 2)      quantiles with linear tails, at the profiled distinct ratio, each band of levels dealt once before any repeats
+quantity        int32                  quantiles with linear tails, at the profiled distinct ratio, each band of levels dealt once before any repeats
 status          string                 5 top values
 ordered_at      timestamp[us, tz=UTC]  between the extremes, weighted by month, weekday
 customer_email  string                 the email provider, at the profiled distinct ratio, 0.02 null
@@ -79,8 +79,8 @@ doppeldata data generate orders --rows 100000 --format csv --writer '{"delimiter
 
 ```text
 order_id|customer_id|amount|quantity|status|ordered_at|customer_email|ship_zip
-1|49892|35.38|2|delivered|2025-01-07T20:08:14Z|madeline.mckenzie@example.net|16711
-2|70442|309.13|4|delivered|2025-07-10T23:36:32Z|alberta.spinka@example.net|52023
+1|49894|7.73|2|delivered|2025-01-07T20:08:14Z|roscoe.langosh@example.org|16711
+2|70439|67.38|4|delivered|2025-07-10T23:36:32Z|alberta.spinka@example.net|52023
 ```
 
 A write partitioned by `status` writes a Hive directory per value:
