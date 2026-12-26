@@ -15,10 +15,12 @@ queries per kind of pass, as [profiling-with-spark.md](profiling-with-spark.md) 
 and parsing text each need a query of their own. `doppeldata.profiling.table_profile` drives the calls,
 so a backend holds no profiling logic.
 
-A profile is one aggregate over every column, then a second that counts rows against the histogram
-edges and value lists the first one chose, then the frequency counts, then samples. Values are
-counted in string columns holding at most `TOP_VALUES_THRESHOLD` distinct values, the
-`DEFAULT_CARDINALITY_THRESHOLD` of Deequ's column profiler. Every string column's shapes are counted.
+A profile first counts the values of each column that lists them, against an earlier profile's
+list where one is frozen. One aggregate over every column comes next. The string columns' shapes
+are counted after it, and then the value sample is drawn. Last, rows are counted against the
+histogram edges the aggregate chose. Values are counted in string columns holding at most
+`TOP_VALUES_THRESHOLD` distinct values, the `DEFAULT_CARDINALITY_THRESHOLD` of Deequ's column
+profiler. Every string column's shapes are counted.
 
 A numeric column's values are counted where it holds at most `NUMERIC_TOP_VALUES_THRESHOLD`
 distinct values, and is not a `sequence`. `VALUE_LISTS` in the statistic catalog names each kind
