@@ -77,12 +77,12 @@ shop
 ├── _manifest.json
 ├── customers
 │   ├── _manifest.json
-│   ├── part-00000-0f8d826d.parquet
-│   └── part-00001-0f8d826d.parquet
+│   ├── part-00000-….parquet
+│   └── part-00001-….parquet
 └── orders
     ├── _manifest.json
-    ├── part-00000-f23a844c.parquet
-    └── part-00001-f23a844c.parquet
+    ├── part-00000-….parquet
+    └── part-00001-….parquet
 ```
 
 `sd.write` with the same arguments returns a `BundleManifest` naming the same `dataset_sha256`.

@@ -70,7 +70,7 @@ non-zero.
   ```text
   $ doppeldata data generate orders.profile.yaml --manifest moved.json --out moved/
   doppeldata: E-WRITE-212: 1 regenerated file differs from the manifest's record:
-    /files/0: part-00000-798bab73.parquet: bytes 1198500 recorded, 1198499 written; sha256 sha256:0000…0000 recorded, sha256:a0bbec53… written [E-WRITE-212]
+    /files/0: part-00000-….parquet: bytes 1198500 recorded, 1198499 written; sha256 sha256:0000…0000 recorded, sha256:a0bbec53… written [E-WRITE-212]
   ```
 
 - **`--json` prints one line per differing file on stderr.** Each line's `field` is the pointer
