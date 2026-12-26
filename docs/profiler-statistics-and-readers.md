@@ -422,7 +422,8 @@ only so far, so a block cut mid-stream keeps what decompressed before the cut, a
 nothing did. The blocks of several S3 objects are read through one client, on `BLOCK_THREADS`
 threads.
 
-- **A block that decodes as UTF-8 is read as UTF-8, and any other as Latin-1.** A UTF-8 BOM is
+- **A block starting with a UTF-16 byte order mark is read as UTF-16.** Any other that decodes
+  as UTF-8 is read as UTF-8, and the rest as Latin-1. A UTF-8 BOM is
   recorded as `bom` and stripped. charset-normalizer's name for the block is recorded as
   `detected_encoding`, and decides nothing, because it names a short Latin-1 block `cp1250` or
   `cp775`.

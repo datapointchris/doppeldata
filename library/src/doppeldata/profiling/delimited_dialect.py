@@ -145,8 +145,9 @@ def first_record_block(files: tuple[SourceFile, ...]) -> tuple[str, bytes]:
 def encodings_of(raw: bytes) -> tuple[str | None, str]:
     """charset-normalizer's name for the block's encoding, and the encoding DuckDB reads the files in.
 
-    A block that decodes as UTF-8 is read as UTF-8, and any other as Latin-1. The name decides nothing, because
-    charset-normalizer names a short Latin-1 block `cp1250` or `cp775`.
+    A block starting with a UTF-16 byte order mark is read as UTF-16. Any other that decodes as UTF-8 is read as UTF-8,
+    and the rest as Latin-1. The name decides nothing, because charset-normalizer names a short Latin-1 block `cp1250`
+    or `cp775`.
     """
     if raw.startswith(UTF16_BOMS):
         return 'utf_16', 'utf-16'
