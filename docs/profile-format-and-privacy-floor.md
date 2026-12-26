@@ -27,8 +27,8 @@ the model derives. The Python profiler validates against that committed file.
 JSON Schema cannot express ordering, such as quantiles rising or rates summing to 1. A second Python
 pass checks those at the fields the model gives that meaning, and reports them in the same shape as
 a schema error. Each problem carries a code, a JSON Pointer to the field and a message, so a
-reviewer is pointed at the line. A schema error's code names the keyword that failed, such as
-`schema-maximum`.
+reviewer is pointed at the line. The keyword that failed chooses a schema error's code, such as
+`E-PROFILE-009` for `maximum`. [Issue codes](issue-codes.md) says what each area covers.
 
 The schema's integer widths, such as `uint32`, are checked too. A number canonical JSON cannot
 write exactly is refused before the schema runs: NaN, an infinity, or an integer beyond ±2^53.
