@@ -20,6 +20,7 @@ from doppeldata import issue_codes
 from doppeldata.counted_nouns import counted
 from doppeldata.errors import PackagesMissing
 from doppeldata.errors import SourceError
+from doppeldata.errors import cli_route
 from doppeldata.errors import uninstalled
 from doppeldata.profile_format import Profile
 from doppeldata.profiling.backend import SourceFormat
@@ -71,7 +72,7 @@ def glue_profile(
             'glue',
             missing,
             doing='importing a seed from the Glue Data Catalog',
-            installed_by=', or install doppeldata-cli, which declares them',
+            installed_by=cli_route('them'),
         )
     client = glue_client(region)
     named = f'glue:{client.meta.region_name}/{database}/{table}'

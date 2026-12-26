@@ -14,6 +14,20 @@ from doppeldata.profile_exports.contract_columns import ContractDocument
 WORD = re.compile(r'[A-Za-z0-9]+')
 # The standard-library imports a module's body may use, each written only where the body names it.
 STANDARD_IMPORTS = (('dt.', 'import datetime as dt'), ('decimal.', 'import decimal'), ('Annotated[', 'from typing import Annotated'))
+# Each character str.splitlines breaks a line at, mapped to its Python escape.
+LINE_BREAKS = str.maketrans({char: repr(char)[1:-1] for char in '\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029'})
+
+
+def one_line(text: str) -> str:
+    """`text` with each line break written as its escape, so a name read from data stays on the comment line it is
+    written into, and the rest of it never runs as code."""
+    return text.translate(LINE_BREAKS)
+
+
+def docstring_text(text: str) -> str:
+    """`text` escaped to sit inside a triple-quoted docstring: its backslashes, quotes and line breaks written as escapes,
+    so a quote or a break in it cannot end the docstring."""
+    return one_line(text.replace('\\', '\\\\')).replace('"', '\\"')
 
 
 def class_name(name: str) -> str:
@@ -73,18 +87,18 @@ def literal(value: Any, column: ContractColumn) -> str:
 
 def module_source(document: ContractDocument, kind: str, notes: Iterable[str], third_party: Iterable[str], body: str) -> str:
     """A module: a docstring naming the profile, a comment naming each fact left out, the imports the body uses, then
-    the body."""
+    the body. The profile's name and hash, and each note, come from the profile, so each is escaped for where it lands."""
     lines = [
-        f'"""{kind} of {document.name}, exported from its doppeldata profile.',
+        f'"""{kind} of {docstring_text(document.name)}, exported from its doppeldata profile.',
         '',
-        f'profile_sha256: {document.profile_sha256}',
+        f'profile_sha256: {docstring_text(document.profile_sha256)}',
         '"""',
         '',
     ]
     listed = list(notes)
     if listed:
         lines.append('# Left out:')
-        lines.extend(f'# - {note}' for note in listed)
+        lines.extend(f'# - {one_line(note)}' for note in listed)
         lines.append('')
     standard = [line for marker, line in STANDARD_IMPORTS if marker in body]
     if standard:

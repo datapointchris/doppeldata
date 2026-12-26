@@ -1,5 +1,6 @@
-//! `share` of rows take one of `keys` values, uniformly: the column's most frequent values first,
-//! then values its own sampler draws on the op's stream.
+//! `share` of rows take one of `keys` values, uniformly: a string column's most frequent values
+//! first, then values its own sampler draws on the op's stream. Only a string column's listed values
+//! are read, so any other column takes every key from its sampler.
 
 use std::collections::BTreeSet;
 

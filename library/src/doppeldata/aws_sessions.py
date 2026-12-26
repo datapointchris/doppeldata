@@ -19,6 +19,7 @@ from typing import Any
 from doppeldata import issue_codes
 from doppeldata.errors import InvalidArgument
 from doppeldata.errors import PackagesMissing
+from doppeldata.errors import cli_route
 from doppeldata.errors import uninstalled
 
 log = logging.getLogger(__name__)
@@ -45,7 +46,7 @@ def require_boto3(doing: str) -> None:
     """Refuse `doing`, such as `listing s3://bucket/orders/`, where boto3 is not installed. Each call that reaches AWS asks
     this before it imports a module that imports boto3, so work that reaches no AWS service never imports botocore."""
     if uninstalled({'boto3': 'boto3'}):
-        raise PackagesMissing('aws', ['boto3'], doing=doing, installed_by=', or install doppeldata-cli, which declares it')
+        raise PackagesMissing('aws', ['boto3'], doing=doing, installed_by=cli_route('it'))
 
 
 def refuse_unknown_profile(aws_profile: str) -> None:

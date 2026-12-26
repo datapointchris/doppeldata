@@ -149,6 +149,16 @@ def uninstalled(modules: Mapping[str, str]) -> list[str]:
     return [distribution for distribution, module in modules.items() if importlib.util.find_spec(module) is None]
 
 
+# The one package index doppeldata and doppeldata-cli are published to, as the README's install section names it. Every
+# install a message prints points there, so the install never looks for either name on an index that does not carry it.
+PUBLISHING_INDEX = "the package index the README's install section names"
+
+
+def cli_route(declared: str) -> str:
+    """The route through doppeldata-cli, which declares the packages `declared` stands for, `it` or `them`."""
+    return f', or install doppeldata-cli, which declares {declared}, from {PUBLISHING_INDEX}'
+
+
 def not_installed(doing: str, missing: list[str], installed_by: str = '') -> str:
     """The sentence refusing `doing` for want of `missing`, naming the `pip install` line and any other route."""
     return f'{doing} needs {", ".join(missing)}, which doppeldata does not install; run `pip install {" ".join(missing)}`{installed_by}'
@@ -171,7 +181,7 @@ class ProfilingEnginesMissing(PackagesMissing):
 
     def __init__(self, engine: str, missing: list[str], *, cli_declares: bool = True) -> None:
         self.engine = engine
-        route = ', or install doppeldata-cli, which declares them' if cli_declares else ', or run it where Spark is installed'
+        route = cli_route('them') if cli_declares else ', or run it where Spark is installed'
         super().__init__('profiling', missing, doing=f'profiling with {engine}', installed_by=route)
 
 
@@ -251,8 +261,7 @@ class FitsSkipped(ProfilingWarning):
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(
-            f'no distribution family was fitted, because scipy did not import ({reason}); '
-            'run `pip install scipy`, or install doppeldata-cli, which declares it'
+            f'no distribution family was fitted, because scipy did not import ({reason}); run `pip install scipy`{cli_route("it")}'
         )
 
 

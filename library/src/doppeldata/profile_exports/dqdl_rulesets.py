@@ -20,6 +20,7 @@ from doppeldata.profile_exports.contract_columns import ContractDocument
 from doppeldata.profile_exports.contract_columns import ContractTable
 from doppeldata.profile_exports.contract_columns import Share
 from doppeldata.profile_exports.contract_columns import within_values
+from doppeldata.profile_exports.python_sources import one_line
 from doppeldata.profile_exports.table_schemas import unanchored
 from doppeldata.profiling.table_profile import MOMENT_DIGITS
 
@@ -42,14 +43,15 @@ def ruleset(table: ContractTable, document: ContractDocument) -> str:
     rules = [*table_rules(table, notes)]
     for column in table.columns:
         rules += column_rules(column, table, notes)
-    lines = [f'# The ruleset of {table.name}, exported from its doppeldata profile {document.profile_sha256}.']
+    # A name and a note come from the profile, so each is written on one comment line and none can start a rule.
+    lines = [f'# The ruleset of {one_line(table.name)}, exported from its doppeldata profile {one_line(document.profile_sha256)}.']
     if table.rows:
         lines.append(f'# Each threshold lies {STANDARD_ERRORS} standard errors below the share the profile states of {table.rows} rows.')
     else:
         lines.append('# A seed states no share of rows, so each rule holds for every row.')
     if notes:
         lines.append('# Left out:')
-        lines.extend(f'#   {note}' for note in notes)
+        lines.extend(f'#   {one_line(note)}' for note in notes)
     if not rules:
         return '\n'.join([*lines, 'Rules = []', ''])
     return '\n'.join([*lines, 'Rules = [', ',\n'.join(f'    {rule}' for rule in rules), ']', ''])

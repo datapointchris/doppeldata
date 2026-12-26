@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from doppeldata.errors import PUBLISHING_INDEX
 from doppeldata.errors import PackagesMissing
 from doppeldata.errors import uninstalled
 
@@ -25,8 +26,10 @@ def missing_packages() -> None:
     missing = uninstalled(HTML_PACKAGES)
     if missing:
         listed = ' '.join(f'--with {name}' for name in missing)
+        pronoun = 'it' if len(missing) == 1 else 'them'
         route = (
-            f', or reinstall doppeldata-cli with {"it" if len(missing) == 1 else "them"}, as `uv tool install {listed} doppeldata-cli` does'
+            f', or reinstall doppeldata-cli with {pronoun}, as `uv tool install --index INDEX {listed} doppeldata-cli` does, '
+            f'where INDEX is {PUBLISHING_INDEX}'
         )
         raise PackagesMissing('comparison', missing, doing='writing the side-by-side HTML', installed_by=route)
 

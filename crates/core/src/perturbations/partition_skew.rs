@@ -1,5 +1,5 @@
-//! Each value named takes its share of rows, written as the column's type. Every other row keeps
-//! its own value, so a write partitioned by the column puts those shares in its directories.
+//! Each value named is written, as the column's type, over its share of rows. Every other row keeps
+//! its own value, including a named one the column drew, so such a value ends above its share.
 
 use arrow_array::ArrayRef;
 

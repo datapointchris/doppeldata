@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 import itertools
 import json
@@ -121,3 +122,29 @@ def test_each_export_accepts_the_rows_its_profile_describes(case, export_format,
     # A team validating real data reaches the profiled cases: rare breaks a profile writes as none, and a --sample profile.
     profile, data = described[case]
     CHECKS[export_format](sd.export(profile, export_format), data)
+
+
+# A table and column name as a file or a header can carry them, closing a docstring and starting a statement.
+HOSTILE_NAME = 'x"""\nraise SystemExit("ran on import")\n#'
+# The statements an exported Python module is made of, after its docstring.
+MODULE_STATEMENTS = (ast.Import, ast.ImportFrom, ast.Assign, ast.ClassDef)
+
+
+def test_names_from_the_data_stay_out_of_each_exports_code(tmp_path):
+    rows = 5000
+    frame = pl.DataFrame(
+        {
+            f'id{HOSTILE_NAME}': list(range(rows)),
+            f'zip{HOSTILE_NAME}': [f'{10000 + row:05d}' for row in range(rows)],
+            f'status{HOSTILE_NAME}': ['abc'[row % 3] for row in range(rows)],
+        }
+    )
+    path = tmp_path / f'orders{HOSTILE_NAME}.parquet'
+    frame.write_parquet(path)
+    profile = sd.profile(path)
+    for export_format in ('pandera', 'dataframely', 'pyspark-schemas'):
+        docstring, *statements = ast.parse(sd.export(profile, export_format)).body
+        assert isinstance(docstring, ast.Expr) and isinstance(docstring.value, ast.Constant)
+        assert all(isinstance(statement, MODULE_STATEMENTS) for statement in statements), export_format
+    header = sd.export(profile, 'dqdl').split('\nRules = [', 1)[0]
+    assert all(line.startswith('#') for line in header.splitlines())

@@ -76,7 +76,7 @@
       "description": "One fault, named by `op`.",
       "oneOf": [
         {
-          "description": "`fraction` of rows take one of `keys` values: the column's most frequent ones, or values its own\nsampler draws where it lists none.",
+          "description": "`fraction` of rows take one of `keys` values: a string column's most frequent ones, then values\nits own sampler draws. Any other column takes every key from its sampler.",
           "type": "object",
           "properties": {
             "op": {
@@ -558,7 +558,7 @@
           ]
         },
         {
-          "description": "Each value named takes its share of rows, written as the column's type. Every other row keeps\nits own value, so a partitioned write's directories hold those shares.",
+          "description": "Each value named is written, as the column's type, over its share of rows. Every other row keeps\nits own value, so a value the column already draws ends above its share.",
           "type": "object",
           "properties": {
             "op": {

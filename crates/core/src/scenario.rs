@@ -494,8 +494,8 @@ impl FaultKind {
     }
 }
 
-/// `fraction` of rows take one of `keys` values: the column's most frequent ones, or values its own
-/// sampler draws where it lists none.
+/// `fraction` of rows take one of `keys` values: a string column's most frequent ones, then values
+/// its own sampler draws. Any other column takes every key from its sampler.
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HotKeys {
@@ -741,8 +741,8 @@ pub struct RowsSpread {
     pub p99: Option<f64>,
 }
 
-/// Each value named takes its share of rows, written as the column's type. Every other row keeps
-/// its own value, so a partitioned write's directories hold those shares.
+/// Each value named is written, as the column's type, over its share of rows. Every other row keeps
+/// its own value, so a value the column already draws ends above its share.
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PartitionSkew {

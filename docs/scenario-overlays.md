@@ -282,9 +282,9 @@ generates what a local run does.
 
 ## The ops that need a choice make it this way
 
-- **`hot_keys` takes the column's most frequent values, by stated rate.** A column listing fewer
-  than `keys` values takes the rest from its own sampler, on the perturbation's stream. One that
-  draws too few distinct values is refused at `keys`.
+- **`hot_keys` takes a string column's most frequent values, by stated rate.** Any other column,
+  and a string column listing fewer than `keys` values, takes the rest from its own sampler, on the
+  perturbation's stream. One that draws too few distinct values is refused at `keys`.
 - **`missingness` under MAR nulls a row with chance
   `fraction + (2r − 1) × min(fraction, 1 − fraction)`.** r is the row's `depends_on` value as an
   average-rank share of its block, and a null there counts as the middle. So the chance averages
@@ -297,8 +297,8 @@ generates what a local run does.
   share, and every other value keeps its proportion of what is left.
 - **`out_of_range` writes a sentinel cast to the column's type, or a value past an extreme.** The
   extremes come from the profile's `extremes`, else the outer quantiles.
-- **`partition_skew` gives each value named its share**, so a write partitioned by the column fills
-  its directories in those shares.
+- **`partition_skew` rewrites each named value's share of rows to that value**, and every other row
+  keeps its own. So a value the column already draws ends above its share.
 - **An op on numbers or times refuses a column drawn as text from its type mix**, as
   `E-SCENARIO-102`. `noise`, `scaling`, `outliers`, `out_of_range` and `late_arrival` rewrite a
   typed array, and that column holds strings in every write. The refusal names the type its profile
