@@ -911,10 +911,12 @@ and a constant take no part.
   derived:
     kind: expression
     expr: unit_price * quantity
+    round: 2
     violation_fraction: 0.01019
   ```
 
-  The generator rounds an expression to the column's `numeric.scale`, so none writes `round`.
+  `round` is the column's decimal places, which the expression was matched at. The generator
+  rounds the result to it.
 
 *Rejected:* searching expressions of three or more columns, or operands anywhere in the table.
 The candidates grow as the cube of the columns tried. An expression whose operands sit further
