@@ -362,6 +362,9 @@ def distinct_ratio_change(source: Column, observed: Column) -> Compared | Unmeas
     count is whole, so the threshold is held no finer than one and a half values of the end's count. Half a value is
     because that count need not be whole, and one value is a miss no draw over a few rows can rule out. A source with no
     values has no ratio to measure against.
+
+    The expected ratio is the one the value is measured against: the observed ratio where the range holds it, else the
+    nearer end. So expected and observed differ exactly where the value is above 0.
     """
     ours, theirs = ((column.get('distinct') or {}) for column in (source, observed))
     a, b = ours.get('ratio'), theirs.get('ratio')
@@ -375,7 +378,7 @@ def distinct_ratio_change(source: Column, observed: Column) -> Compared | Unmeas
     low, high = distinct_ratio_range(ours['approx_values'], a, rows)
     end = low if b < low else high
     outside = (low - b) / low if b < low else (b - high) / high if b > high else 0.0
-    return Compared(outside, a, b, least_threshold=1.5 / (end * rows))
+    return Compared(outside, min(max(b, low), high), b, least_threshold=1.5 / (end * rows))
 
 
 def drawn_distinct(document: Document) -> Document:

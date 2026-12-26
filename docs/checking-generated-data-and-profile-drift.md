@@ -141,6 +141,10 @@ checked:
 - **The value is how far the observed ratio falls outside that range**, relative to its nearer end,
   and 0 inside it. At n = N both ends are the source's ratio, so the value is the relative change
   in ratio.
+- **The row's expected ratio is the one the value is measured against.** It is the observed ratio
+  inside the range, and the nearer end outside it. So `Expected` and `Observed` differ exactly where
+  the value is above 0, and the value is their gap relative to `Expected`. At n = N it is the
+  source's ratio.
 - **The threshold is never finer than one value.** A distinct count is whole. A relative bound of
   0.1 on a count under 10 is finer than one value, so it would forbid any miss, and no independent
   draw over a share of a few rows promises an exact count. So the row is judged at the larger of

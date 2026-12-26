@@ -54,7 +54,7 @@ $ doppeldata data check orders.profile.yaml generated/
 ...
 | null_fraction_delta | customer_email | 0.000562097 | ≤ 0.01 | 0.01895 | 0.0206 | yes |
 ...
-| distinct_ratio_delta | customer_id | 0.0037805 | ≤ 0.1 | 0.6746 | 0.6772 | yes |
+| distinct_ratio_delta | customer_id | 0 | ≤ 0.1 | 0.6714 | 0.6714 | yes |
 ...
 | boundary_adherence | amount | 1 | ≥ 0.989 |  |  | yes |
 ...
@@ -63,6 +63,9 @@ $ doppeldata data check orders.profile.yaml generated/
 ```
 
 - **`Expected` and `Observed` are the two profiles' values** where a metric compares one value.
+  `distinct_ratio_delta` is measured against a range of ratios. So its `Expected` is the nearest
+  ratio that range allows at the rows checked, and it differs from `Observed` only where `Value`
+  is above 0.
 - **`Threshold` is the bound the row was judged at.** `boundary_adherence`'s is lowered by the
   share the source's trimmed extremes leave beyond them, here 20 of 20,000 values. A
   `distinct_ratio_delta` threshold is never finer than one value of the count.
@@ -71,8 +74,9 @@ $ doppeldata data check orders.profile.yaml generated/
   `correlation_worst_pair_change`, as [Read and edit how columns depend on each
   other](edit-dependent-columns.md) shows.
 - **A check at another row count measures against the range the profile allows at that count.**
-  The same profile generated at 200,000 rows passes too, with `customer_id`'s distinct ratio at
-  0.4321 against the profile's 0.6746:
+  The same profile generated at 200,000 rows passes too. `customer_id`'s distinct ratio falls to
+  0.4992 from the profile's 0.6714. That is inside the range allowed at 200,000 rows, so
+  `Expected` is the observed ratio itself:
 
   ```text
   $ doppeldata data check orders.profile.yaml big/
@@ -81,7 +85,7 @@ $ doppeldata data check orders.profile.yaml generated/
 
   0 of 31 metrics failed.
   ...
-  | distinct_ratio_delta | customer_id | 0 | ≤ 0.1 | 0.6746 | 0.4321 | yes |
+  | distinct_ratio_delta | customer_id | 0 | ≤ 0.1 | 0.4992 | 0.4992 | yes |
   ...
   | files_delta |  | 0 | ≤ 0.1 | 10 | 10 | yes |
   ```

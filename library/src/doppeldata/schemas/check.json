@@ -272,7 +272,7 @@
           "type": "boolean"
         },
         "expected": {
-          "description": "The statistic the metric compares, as the source profile holds it, or the real data for a\nscore against it: A's, in a diff. A check counts a column's distinct values as those its\nlist holds where the list states `recoded_values`, because data generated from it holds\nno others.",
+          "description": "The statistic the metric compares, as the source profile holds it, or the real data for a\nscore against it: A's, in a diff. A check counts a column's distinct values as those its\nlist holds where the list states `recoded_values`, because data generated from it holds\nno others. `distinct_ratio_delta` measures against a range of ratios, so its expected\nratio is the nearest one that range allows at the rows checked: `observed` where the range\nholds it, else the nearer end. At the source's own rows that is the source's ratio.",
           "type": [
             "number",
             "null"

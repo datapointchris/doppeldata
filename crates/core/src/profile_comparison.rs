@@ -173,7 +173,9 @@ pub struct MetricResult {
     /// The statistic the metric compares, as the source profile holds it, or the real data for a
     /// score against it: A's, in a diff. A check counts a column's distinct values as those its
     /// list holds where the list states `recoded_values`, because data generated from it holds
-    /// no others.
+    /// no others. `distinct_ratio_delta` measures against a range of ratios, so its expected
+    /// ratio is the nearest one that range allows at the rows checked: `observed` where the range
+    /// holds it, else the nearer end. At the source's own rows that is the source's ratio.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected: Option<f64>,
     /// The same statistic in the data checked: B's, in a diff.
