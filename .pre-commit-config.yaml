@@ -1,6 +1,10 @@
-# forge-toolchain: 79
+# forge-toolchain: 81
 fail_fast: true
 default_stages: [pre-commit]
+ci:
+  skip:
+    # Runs task check-generated, and no stack in CI installs task.
+    - generated-files-current
 repos:
 
 # generated:conventional-commits - Conventional commits
