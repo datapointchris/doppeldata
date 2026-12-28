@@ -1,4 +1,4 @@
-# forge-toolchain: 81
+# forge-toolchain: 84
 name: CI
 
 # A pull request's run tests the pull request merged into its base. Its
@@ -28,7 +28,7 @@ jobs:
   # The shared workflow runs forge's CI blocks for the stacks and components
   # named here, at the release the toolchain declaration pins.
   validate:
-    uses: datapointchris/reusable-workflows/.github/workflows/validate-stacks.yml@v1.15.0
+    uses: datapointchris/reusable-workflows/.github/workflows/validate-stacks.yml@v1.18.0
     permissions:
       actions: write
       contents: read
@@ -40,10 +40,203 @@ jobs:
       uv-python: "3.13"
       runs-on: '["ubuntu-26.04"]'
 
+  already-passed:
+    name: "Whether this commit's tree already passed this workflow"
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      # The find step lists this workflow's earlier runs and their jobs.
+      actions: read
+      contents: read
+    outputs:
+      passed: ${{ steps.find.outputs.passed }}
+    steps:
+
+      # A release calls this workflow on each push to main. A merged pull
+      # request's tree is usually the one that pull request's own run passed.
+      # Where a run of this workflow passed this tree, every other job skips.
+      # This job still passes, so a job that needs this workflow goes on.
+      #
+      # Neither step can fail the job. A failed step leaves passed as false, and
+      # every job runs. So an unknown costs a repeat run, never an unvalidated
+      # release. Each step's deadline ends inside the job's, because a job that
+      # runs out of time fails whatever its steps allow.
+      #
+      # jq installs from its release, checked against its declared sha256. Each
+      # runner then runs the release the declaration pins, whatever jq its image
+      # carries. The download reads the runner's release mirror first where
+      # DOWNLOAD_MIRROR names one, and github.com where it names none or the
+      # mirror fails.
+      - name: Install jq
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          jq_version="1.8.2"
+          jq_sha256="b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f"
+          jq_sha256_arm64="8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309"
+
+          download_release_asset() {
+            if [ -n "${DOWNLOAD_MIRROR:-}" ] &&
+              curl -fsSL --connect-timeout 10 --max-time 15 --retry 2 -o "$1" "$DOWNLOAD_MIRROR/${2#https://}"; then
+              return
+            fi
+            curl -fsSL --connect-timeout 10 --max-time 15 --retry 2 -o "$1" "$2"
+          }
+
+          case "$RUNNER_ARCH" in
+            X64) arch=amd64 ;;
+            ARM64) arch=arm64 jq_sha256=$jq_sha256_arm64 ;;
+            *) echo "::error::no jq release is pinned for runner architecture ${RUNNER_ARCH}"; exit 1 ;;
+          esac
+
+          mkdir -p "$RUNNER_TEMP/jq"
+          download_release_asset "$RUNNER_TEMP/jq/jq" \
+            "https://github.com/jqlang/jq/releases/download/jq-${jq_version}/jq-linux-${arch}"
+          echo "${jq_sha256}  $RUNNER_TEMP/jq/jq" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/jq/jq"
+          echo "$RUNNER_TEMP/jq" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/jq/jq" --version
+
+      # The candidates are the commit's second parent, which a merge brought
+      # in, and the head of each pull request the API names for the commit,
+      # which covers a squash. A run of this workflow on a candidate counts
+      # only where the commit it tested holds this commit's tree. A pull
+      # request's run tests the pull request merged into its base, and its
+      # title records that merge. A run whose title records none counts for
+      # nothing. A run counts only where every job but this one concluded
+      # success. A job named with CANCEL_JOBS is left out of that count, because
+      # it runs only once another job fails. So is the caller's job named
+      # MAIN_CACHES_JOB, because it runs only on the caller's own push run on
+      # main. A draft's run skips every job and still concludes success, so that
+      # run counts for nothing.
+      #
+      # Each job is matched by its innermost name. A job of a called workflow
+      # is listed under its caller's job, as `validate / <name>`, and one more
+      # call deep as `validate / validate / <name>`.
+      #
+      # Where CACHE_KEY_FILES matches a file this push changed, every job runs,
+      # so that its run saves the cache that key names on this branch.
+      #
+      # Reading the pull requests needs pull-requests: read, which a caller may
+      # not grant. Where that read is refused, the second parent is the only
+      # candidate. Any other read that fails is named, and every job runs.
+      - name: Find a passed run of this workflow on the same tree
+        id: find
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWN_JOB: "Whether this commit's tree already passed this workflow"
+          WORKFLOW_FILE: "validate.yml"
+          CANCEL_JOBS: "Cancel the run when "
+          MAIN_CACHES_JOB: "main-caches"
+          CACHE_KEY_FILES: '(^|/)(\.pre-commit-config\.yaml|go\.sum|package-lock\.json|Package\.resolved|uv\.lock|pyproject\.toml|[^/]*(requirements|constraints)[^/]*\.(txt|in)|[^/]*\.py\.lock)$'
+        run: |
+          passed=false
+          unread=()
+          trap 'echo "passed=$passed" >>"$GITHUB_OUTPUT"' EXIT
+
+          # api prints one API reply. It fails where the reply went unread or
+          # came back empty. Each caller tests that status and jq's apart, so
+          # no failed read reaches a verdict.
+          api() {
+            local body
+            body=$(curl -fsS --connect-timeout 10 --max-time 20 --retry 2 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/$1") || return 1
+            [ -n "$body" ] || return 1
+            printf '%s\n' "$body"
+          }
+          sha='^[0-9a-f]{40}$'
+          recorded=' \(tests ([0-9a-f]{40})\)$'
+
+          if ! body=$(api "git/commits/$GITHUB_SHA") ||
+            ! pushed=$(jq -r '[.tree.sha, (.parents[0].sha // ""), (.parents[1].sha // "")] | @tsv' <<<"$body"); then
+            echo "::notice::The commit $GITHUB_SHA went unread, so every job runs."
+            exit 0
+          fi
+          IFS=$'\t' read -r tree parent candidates <<<"$pushed"
+          if ! [[ $tree =~ $sha ]]; then
+            echo "::notice::The commit $GITHUB_SHA named no tree, so every job runs."
+            exit 0
+          fi
+          if body=$(api "commits/$GITHUB_SHA/pulls") && heads=$(jq -r '.[].head.sha' <<<"$body"); then
+            candidates+=$'\n'$heads
+          else
+            unread+=("the pull requests naming $GITHUB_SHA")
+          fi
+
+          while read -r candidate; do
+            [[ $candidate =~ $sha ]] || continue
+            if ! body=$(api "actions/workflows/$WORKFLOW_FILE/runs?head_sha=$candidate&status=success&per_page=100") ||
+              ! runs=$(jq -r '.workflow_runs[] | [.id, .display_title] | @tsv' <<<"$body"); then
+              unread+=("the runs of $WORKFLOW_FILE on $candidate")
+              continue
+            fi
+            while IFS=$'\t' read -r run title; do
+              [ -n "$run" ] || continue
+              if ! [[ $title =~ $recorded ]]; then
+                echo "Run $run on $candidate records no commit it tested."
+                continue
+              fi
+              tested=${BASH_REMATCH[1]}
+              if ! body=$(api "git/commits/$tested") || ! tested_tree=$(jq -r '.tree.sha' <<<"$body"); then
+                unread+=("the commit $tested that run $run tested")
+                continue
+              fi
+              if [ "$tested_tree" != "$tree" ]; then
+                echo "Run $run tested $tested, which holds another tree."
+                continue
+              fi
+              # A job listed inside the call that skipped is a shared job the
+              # caller's stacks or hooks switched off. A skipped job of the
+              # caller's own never ran on this tree, so it counts against the
+              # run, and so does a run where no job passed, as a draft's.
+              if ! body=$(api "actions/runs/$run/jobs?per_page=100") ||
+                ! verdict=$(jq -r --arg own "$OWN_JOB" --arg cancel "$CANCEL_JOBS" --arg caches "$MAIN_CACHES_JOB" '[.jobs[] | (.name | split(" / ")) as $path | ($path | last) as $job | select($job != $own and ($job | startswith($cancel) | not) and $path != [$caches]) | {conclusion, called: ($path | length > 1)}] | any(.conclusion == "success") and all(.conclusion == "success" or (.called and .conclusion == "skipped"))' <<<"$body"); then
+                unread+=("the jobs of run $run")
+                continue
+              fi
+              if [ "$verdict" != true ]; then
+                echo "Run $run tested this tree, and a job in it did not pass."
+                continue
+              fi
+              url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+              if [ -n "$CACHE_KEY_FILES" ]; then
+                if ! [[ $parent =~ $sha ]] || ! body=$(api "compare/$parent...$GITHUB_SHA") ||
+                  ! changed=$(jq -r --arg keys "$CACHE_KEY_FILES" 'if (.files | length) >= 300 then error("the change lists 300 files or more") else [.files[] | .filename, (.previous_filename // empty) | select(test($keys))] | first // "" end' <<<"$body"); then
+                  echo "::notice::$url passed this tree, and the files this push changed went unread, so every job runs."
+                  exit 0
+                fi
+                if [ -n "$changed" ]; then
+                  echo "$url passed this tree, and this push changed $changed, which a cache key hashes. So every job runs, and saves that cache on this branch."
+                  exit 0
+                fi
+              fi
+              passed=true
+              echo "$url passed this tree on $tested, so every other job skips."
+              echo "Every job skipped: $url passed this tree on ${tested:0:12}." >>"$GITHUB_STEP_SUMMARY"
+              exit 0
+            done <<<"$runs"
+          done < <(sort -u <<<"$candidates")
+
+          for each in "${unread[@]}"; do
+            echo "::notice::$each went unread."
+          done
+          if [ ${#unread[@]} -gt 0 ]; then
+            echo "No passed run of $WORKFLOW_FILE on this tree was found, and ${#unread[@]} reads failed, so every job runs."
+          else
+            echo "No run of $WORKFLOW_FILE passed this tree, so every job runs."
+          fi
+
   after-python-library:
     name: "the committed _core.pyi is the one maturin generates"
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.validate.outputs.passed != 'true' && needs.validate.result == 'success' }}
-    needs: validate
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.already-passed.outputs.passed != 'true' }}
+    needs: already-passed
     runs-on: ubuntu-26.04
     defaults:
       run:
@@ -75,3 +268,22 @@ jobs:
         run: |
           uv run maturin generate-stubs --quiet --out "$RUNNER_TEMP/stubs"
           diff -u src/doppeldata/_core.pyi "$RUNNER_TEMP/stubs/doppeldata/_core.pyi"
+
+  cancel-run-after-after-python-library:
+    name: "Cancel the run when after-python-library fails"
+    if: ${{ failure() && needs.after-python-library.result == 'failure' }}
+    needs: after-python-library
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    permissions:
+      # The cancel request below is the one call any job makes with it.
+      actions: write
+    steps:
+      - name: Cancel the rest of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          curl -fsS -X POST
+          -H "Authorization: Bearer $GH_TOKEN"
+          -H "Accept: application/vnd.github+json"
+          "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
