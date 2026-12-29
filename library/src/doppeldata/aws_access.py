@@ -38,6 +38,11 @@ UNANSWERED_ERRORS = (
     botocore.exceptions.ReadTimeoutError,
     botocore.exceptions.ConnectionClosedError,
 )
+# The failures a caller tells apart itself: an answer from the service, and the settings a client cannot be built from.
+ClientError = botocore.exceptions.ClientError
+NoRegionError = botocore.exceptions.NoRegionError
+InvalidRegionError = botocore.exceptions.InvalidRegionError
+ProfileNotFound = botocore.exceptions.ProfileNotFound
 CREDENTIAL_ADVICE = 'run `aws sso login`, or name an AWS profile that holds credentials'
 THROTTLED = ThrottledRetryableChecker()
 

@@ -8,7 +8,6 @@ draws each key's projected values where the projection lists them or bounds them
 
 import contextlib
 import dataclasses as dc
-import importlib
 import logging
 from collections.abc import Callable
 from collections.abc import Iterator
@@ -99,8 +98,10 @@ def glue_profile(
 
 def glue_client(region: str | None) -> Any:
     """A Glue client of the AWS profile the call chose, else the AWS environment's, in `region` where it is given."""
-    exceptions = importlib.import_module('botocore.exceptions')
     from doppeldata.aws_access import CLIENT_CONFIG
+    from doppeldata.aws_access import InvalidRegionError
+    from doppeldata.aws_access import NoRegionError
+    from doppeldata.aws_access import ProfileNotFound
     from doppeldata.aws_sessions import aws_session
     from doppeldata.aws_sessions import profile_in_force
 
@@ -108,13 +109,13 @@ def glue_client(region: str | None) -> Any:
         client = aws_session().client('glue', region_name=region, config=CLIENT_CONFIG)
         log.info(f'reading the Glue Data Catalog in region {client.meta.region_name}, with AWS profile {profile_in_force()}')
         return client
-    except exceptions.NoRegionError as error:
+    except NoRegionError as error:
         message = "the Glue Data Catalog is regional, and the AWS environment names no region; give the catalog's, or set AWS_REGION"
         raise SourceError(issue_codes.GLUE_REGION, message, role='region') from error
-    except exceptions.InvalidRegionError as error:
+    except InvalidRegionError as error:
         message = f"{str(error).rstrip('.')}; give the catalog's region, such as eu-west-1"
         raise SourceError(issue_codes.GLUE_REGION, message, role='region', value=region) from error
-    except exceptions.ProfileNotFound as error:
+    except ProfileNotFound as error:
         raise SourceError(
             issue_codes.AWS_SETTINGS, f'{error}; set AWS_PROFILE to a profile the AWS config holds', role='environment'
         ) from error
@@ -131,12 +132,12 @@ def catalog_errors(named: str, endpoint: str) -> Iterator[None]:
     from doppeldata.aws_access import AWS_ERRORS
     from doppeldata.aws_access import CREDENTIAL_ADVICE
     from doppeldata.aws_access import CREDENTIAL_ERRORS
+    from doppeldata.aws_access import ClientError
     from doppeldata.aws_access import answered
     from doppeldata.aws_access import error_code
     from doppeldata.aws_access import no_answer
     from doppeldata.aws_access import unanswered
 
-    exceptions = importlib.import_module('botocore.exceptions')
     try:
         yield
     except CREDENTIAL_ERRORS as error:
@@ -144,7 +145,7 @@ def catalog_errors(named: str, endpoint: str) -> Iterator[None]:
     except AWS_ERRORS as error:
         if unanswered(error):
             raise SourceError(issue_codes.NO_ANSWER, no_answer(endpoint, 'Glue', error), role='schema') from error
-        if not isinstance(error, exceptions.ClientError):
+        if not isinstance(error, ClientError):
             raise SourceError(issue_codes.STORE, f'{named} could not be read through {endpoint}: {error}', role='schema') from error
         if error_code(error) == 'EntityNotFoundException':
             message = f'{named} names no table the catalog holds: {answered(error)}'

@@ -72,7 +72,8 @@ malformed-file-readers/
 A call reaching AWS passes through one named function for each step. Credentials, timeouts,
 retries and the meaning of a failure are then settled once, and a test stubs them in one place.
 A new AWS call goes through these modules. No other module imports boto3, and every client is
-built from `aws_session()` with `CLIENT_CONFIG`.
+built from `aws_session()` with `CLIENT_CONFIG`. ruff's TID251 refuses a boto3 or botocore import
+in any other file, and `pyproject.toml` names each file allowed one.
 
 - **`library/src/doppeldata/aws_sessions.py` builds every boto3 session.** `require_boto3`
   refuses a missing boto3 before any module importing it loads. `aws_session` builds the session

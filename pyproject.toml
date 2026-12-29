@@ -55,6 +55,8 @@ select = [
 ignore = [
     "SIM108",  # ternary operator — often less readable
 ]
+# banned-api below holds every AWS call behind aws_sessions, aws_access and s3_access.
+extend-select = ["TID251"]
 exclude = ["library/src/doppeldata/_core.pyi"]
 
 [tool.ruff.lint.isort]
@@ -74,6 +76,15 @@ sqlalchemy = "sa"
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+"library/src/doppeldata/aws_sessions.py" = ["TID251"]  # builds every boto3 session
+"library/src/doppeldata/aws_access.py" = ["TID251"]  # the client config and failure kinds every AWS call shares
+"library/src/doppeldata/s3_access.py" = ["TID251"]  # the one door to S3
+"cli/tests/test_aws_profile.py" = ["TID251"]  # builds a boto3 session to compare against
+"cli/tests/test_profile_import.py" = ["TID251"]  # stubs Glue's answers with botocore's Stubber
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"boto3".msg = "Reach AWS through doppeldata.aws_sessions, doppeldata.aws_access or doppeldata.s3_access."
+"botocore".msg = "Reach AWS through doppeldata.aws_sessions, doppeldata.aws_access or doppeldata.s3_access."
 
 
 [tool.mypy]
