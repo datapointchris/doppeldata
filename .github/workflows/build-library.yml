@@ -80,11 +80,18 @@ jobs:
 
       # No toolchain input. rustup reads the root rust-toolchain.toml, and a
       # second pin here would fight it.
+      # The action downloads maturin and pulls the manylinux image when it runs,
+      # so both are pinned here: maturin to the dev group's version in
+      # pyproject.toml, and the image by digest. The digest is what
+      # quay.io/pypa/manylinux2014_x86_64:latest resolved to on 2026-12-26.
+      # container applies to Linux targets only.
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
+          maturin-version: v1.15.0
           working-directory: library
           target: ${{ matrix.target }}
           manylinux: "2014"
+          container: quay.io/pypa/manylinux2014_x86_64@sha256:f81113e126974508e12937930bb5a5bcee46584068c63bad39b0c2f55b9ed302
           args: --release --out dist
 
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
@@ -121,8 +128,10 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: crates/set-version.sh "$VERSION"
 
+      # maturin at the dev group's version, as the wheels job pins it.
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
+          maturin-version: v1.15.0
           working-directory: library
           command: sdist
           args: --out dist
